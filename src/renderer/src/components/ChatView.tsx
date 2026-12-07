@@ -43,6 +43,16 @@ function Row({ item, onZoom }: { item: ChatItem; onZoom: (src: string) => void }
     case 'user':
       return (
         <div className="msg user">
+          {!!item.refs?.length && (
+            <div className="refs">
+              {item.refs.map((title, i) => (
+                <span key={i} className="ref-chip" title={title}>
+                  <span className="ref-label">Chat:</span>
+                  <span className="ref-title">{title}</span>
+                </span>
+              ))}
+            </div>
+          )}
           {item.images.length > 0 && (
             <div className="msg-images">
               {item.images.map((img, i) => (

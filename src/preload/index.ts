@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { DeckApi, TabEvent, UpdateState } from '../shared/types'
+import type { Catalog, DeckApi, TabEvent, UpdateState } from '../shared/types'
 
 const api: DeckApi = {
   appVersion: () => ipcRenderer.invoke('app:version'),
@@ -12,14 +12,25 @@ const api: DeckApi = {
   proxyStatus: () => ipcRenderer.invoke('proxy:status'),
   openDashboard: () => ipcRenderer.invoke('proxy:dashboard'),
   listProjects: () => ipcRenderer.invoke('projects:list'),
+  openProject: () => ipcRenderer.invoke('projects:open'),
+  removeProject: (path) => ipcRenderer.invoke('projects:remove', path),
   listSessions: (dir) => ipcRenderer.invoke('sessions:list', dir),
   history: (sessionId, dir) => ipcRenderer.invoke('sessions:history', sessionId, dir),
+  listAllChats: () => ipcRenderer.invoke('chats:all'),
   startTab: (args) => ipcRenderer.invoke('tab:start', args),
-  send: (tabId, text, images) => ipcRenderer.invoke('tab:send', tabId, text, images),
+  send: (tabId, text, images, refs) => ipcRenderer.invoke('tab:send', tabId, text, images, refs),
   interrupt: (tabId) => ipcRenderer.invoke('tab:interrupt', tabId),
   closeTab: (tabId) => ipcRenderer.invoke('tab:close', tabId),
   respondPermission: (tabId, requestId, decision) => ipcRenderer.invoke('tab:permission', tabId, requestId, decision),
   setMode: (tabId, mode) => ipcRenderer.invoke('tab:mode', tabId, mode),
+  setModel: (tabId, model) => ipcRenderer.invoke('tab:model', tabId, model),
+  setEffort: (tabId, effort) => ipcRenderer.invoke('tab:effort', tabId, effort),
+  getCatalog: () => ipcRenderer.invoke('catalog:get'),
+  onCatalog: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, catalog: Catalog): void => listener(catalog)
+    ipcRenderer.on('catalog', handler)
+    return () => ipcRenderer.removeListener('catalog', handler)
+  },
   captureScreenshot: () => ipcRenderer.invoke('screenshot:capture'),
   onTabEvent: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, tabId: string, event: TabEvent): void => listener(tabId, event)

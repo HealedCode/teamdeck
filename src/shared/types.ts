@@ -28,6 +28,14 @@ export type ProxyStatus =
 export interface ProjectInfo {
   name: string
   path: string
+  /** The path for display, with the home folder shortened to ~. */
+  displayPath: string
+  /** Number of Claude Code chats started in this folder. */
+  chats: number
+  /** Newest session time, or when the folder was added; 0 when unknown. */
+  lastActive: number
+  /** Added by hand with "Open folder…". */
+  added: boolean
 }
 
 export interface SessionSummary {
@@ -35,6 +43,19 @@ export interface SessionSummary {
   title: string
   lastModified: number
   cwd: string | null
+}
+
+/** Another chat attached to a message with the @ picker. */
+export interface ChatRef {
+  sessionId: string
+  title: string
+  cwd: string | null
+}
+
+/** A chat from any project, for the @ picker. */
+export interface ChatListing extends SessionSummary {
+  /** Name of the project folder. */
+  project: string
 }
 
 export interface ImageAttachment {
@@ -45,7 +66,7 @@ export interface ImageAttachment {
 
 /** One rendered row of a conversation. */
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; images: ImageAttachment[] }
+  | { kind: 'user'; id: string; text: string; images: ImageAttachment[]; refs?: string[] }
   | { kind: 'text'; id: string; text: string }
   | {
       kind: 'tool'
@@ -86,6 +107,20 @@ export interface StartTabArgs {
   /** Resume this Claude Code session instead of starting a new one. */
   resumeSessionId?: string
   permissionMode?: PermissionMode
+  /** Model menu value; empty means Claude Code's default. */
+  model?: string
+  /** Reasoning effort; empty means the model's default. */
+  effort?: Effort
+}
+
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+/** An effort level, or '' for the model's default. */
+export type Effort = EffortLevel | ''
+
+/** What Claude Code offers: models for the model menu, commands for the "/" hints. */
+export interface Catalog {
+  models: { value: string; displayName: string; description: string; effortLevels: EffortLevel[] }[]
+  commands: { name: string; description: string; argumentHint: string }[]
 }
 
 export type UpdateState = { status: 'downloading' | 'ready'; version: string }
@@ -97,14 +132,26 @@ export interface DeckApi {
   proxyStatus(): Promise<ProxyStatus>
   openDashboard(): Promise<void>
   listProjects(): Promise<ProjectInfo[]>
+  /** Shows a folder picker and adds the folder to the list; resolves with its path, or null. */
+  openProject(): Promise<string | null>
+  /** Removes a folder from the list. Its sessions stay on disk. */
+  removeProject(path: string): Promise<void>
   listSessions(dir: string): Promise<SessionSummary[]>
   history(sessionId: string, dir: string): Promise<ChatItem[]>
+  /** Chats from every project, newest first, for the @ picker. */
+  listAllChats(): Promise<ChatListing[]>
   startTab(args: StartTabArgs): Promise<{ tabId: string }>
-  send(tabId: string, text: string, images: ImageAttachment[]): Promise<void>
+  send(tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void>
   interrupt(tabId: string): Promise<void>
   closeTab(tabId: string): Promise<void>
   respondPermission(tabId: string, requestId: string, decision: PermissionDecision): Promise<void>
   setMode(tabId: string, mode: PermissionMode): Promise<void>
+  /** Switches the model of a tab; the next message uses it. Empty means the default. */
+  setModel(tabId: string, model: string): Promise<void>
+  /** Switches the reasoning effort of a tab; '' goes back to the model's default. */
+  setEffort(tabId: string, effort: Effort): Promise<void>
+  getCatalog(): Promise<Catalog | null>
+  onCatalog(listener: (catalog: Catalog) => void): () => void
   /** Opens the Windows snipping overlay and resolves with the captured image, or null. */
   captureScreenshot(): Promise<ImageAttachment | null>
   onTabEvent(listener: (tabId: string, event: TabEvent) => void): () => void

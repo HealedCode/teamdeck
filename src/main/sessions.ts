@@ -3,6 +3,8 @@ import type { Query, SDKMessage, SDKUserMessage, PermissionResult, PermissionUpd
 import { contentToItems, mergeItems, uid } from '../shared/items'
 import type {
   ChatItem,
+  ChatRef,
+  Effort,
   ImageAttachment,
   PermissionDecision,
   PermissionMode,
@@ -13,12 +15,14 @@ import type {
 import { app } from 'electron'
 import { createRequire } from 'module'
 import { proxiedEnv } from './proxy'
+import { CHAT_TOOL_NAMES, attachedChatBlock, chatToolsServer } from './chats'
+import { refreshCatalog } from './catalog'
 
 /**
  * In a packaged app the SDK's bundled claude binary sits in app.asar.unpacked, where the
  * SDK's own lookup (inside app.asar) cannot execute it. Point it there explicitly.
  */
-function claudeExecutable(): string | undefined {
+export function claudeExecutable(): string | undefined {
   if (!app.isPackaged) return undefined
   const ext = process.platform === 'win32' ? '.exe' : ''
   const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`
@@ -27,6 +31,9 @@ function claudeExecutable(): string | undefined {
 }
 
 type Emit = (tabId: string, event: TabEvent) => void
+
+/** The model menu's "default" entry means: let Claude Code choose. */
+const modelOption = (model: string): string | undefined => (model && model !== 'default' ? model : undefined)
 type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -40,6 +47,9 @@ class Tab {
   private pending = new Map<string, (decision: PermissionDecision) => void>()
   private q: Query | null = null
   private mode: PermissionMode
+  private sessionId: string | null
+  private model: string
+  private effort: Effort
 
   constructor(
     readonly id: string,
@@ -47,6 +57,9 @@ class Tab {
     private readonly emit: Emit
   ) {
     this.mode = args.permissionMode ?? 'default'
+    this.sessionId = args.resumeSessionId ?? null
+    this.model = args.model ?? ''
+    this.effort = args.effort ?? ''
   }
 
   /**
@@ -66,6 +79,11 @@ class Tab {
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         includePartialMessages: true,
         permissionMode: this.mode,
+        model: modelOption(this.model),
+        effort: this.effort || undefined,
+        // Read-only tools over the person's other chats; they never need a permission prompt.
+        mcpServers: { teamdeck: chatToolsServer(() => this.sessionId) },
+        allowedTools: CHAT_TOOL_NAMES,
         // Lets the person switch a running tab to "bypass" from the mode menu; the tab still
         // starts in whatever mode they picked.
         allowDangerouslySkipPermissions: true,
@@ -84,15 +102,16 @@ class Tab {
     }
   }
 
-  send(text: string, images: ImageAttachment[]): void {
+  async send(text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void> {
+    this.emit(this.id, { type: 'items', items: [{ kind: 'user', id: uid(), text, images, refs: refs.map((r) => r.title) }] })
+    this.emit(this.id, { type: 'status', status: 'running' })
     const content: any[] = images.map((img) => ({
       type: 'image',
       source: { type: 'base64', media_type: img.mediaType as ImageMediaType, data: img.data }
     }))
+    for (const ref of refs) content.push({ type: 'text', text: await attachedChatBlock(ref) })
     if (text.trim()) content.push({ type: 'text', text })
     this.queue.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null })
-    this.emit(this.id, { type: 'items', items: [{ kind: 'user', id: uid(), text, images }] })
-    this.emit(this.id, { type: 'status', status: 'running' })
     this.ensureStarted()
     this.wake?.()
   }
@@ -109,6 +128,18 @@ class Tab {
     this.mode = mode
     // Before the first message there is no process yet; ensureStarted picks the mode up.
     await this.q?.setPermissionMode(mode)
+  }
+
+  async setModel(model: string): Promise<void> {
+    this.model = model
+    // Before the first message there is no process yet; ensureStarted picks the model up.
+    await this.q?.setModel(modelOption(model))
+  }
+
+  async setEffort(effort: Effort): Promise<void> {
+    this.effort = effort
+    // null goes back to the model's default effort.
+    await this.q?.applyFlagSettings({ effortLevel: effort || null })
   }
 
   close(): void {
@@ -165,7 +196,11 @@ class Tab {
     const msg = m as any
     switch (msg.type) {
       case 'system':
-        if (msg.subtype === 'init') this.emit(this.id, { type: 'session', sessionId: msg.session_id, model: msg.model })
+        if (msg.subtype === 'init') {
+          this.sessionId = msg.session_id
+          if (this.q) void refreshCatalog(this.q)
+          this.emit(this.id, { type: 'session', sessionId: msg.session_id, model: msg.model })
+        }
         return
       case 'stream_event': {
         if (msg.parent_tool_use_id) return
@@ -214,8 +249,8 @@ export class SessionManager {
     return id
   }
 
-  send(tabId: string, text: string, images: ImageAttachment[]): void {
-    this.require(tabId).send(text, images)
+  send(tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void> {
+    return this.require(tabId).send(text, images, refs)
   }
 
   interrupt(tabId: string): Promise<void> {
@@ -228,6 +263,14 @@ export class SessionManager {
 
   setMode(tabId: string, mode: PermissionMode): Promise<void> {
     return this.require(tabId).setMode(mode)
+  }
+
+  setModel(tabId: string, model: string): Promise<void> {
+    return this.require(tabId).setModel(model)
+  }
+
+  setEffort(tabId: string, effort: Effort): Promise<void> {
+    return this.require(tabId).setEffort(effort)
   }
 
   close(tabId: string): void {

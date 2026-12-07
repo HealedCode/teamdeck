@@ -38,13 +38,22 @@ function Account({ a }: { a: AccountView }): React.JSX.Element {
   )
 }
 
-export function QuotaPanel({ status }: { status: ProxyStatus | null }): React.JSX.Element {
+interface Props {
+  status: ProxyStatus | null
+  /** Narrow window: shown over the chat after the Pool button is pressed. */
+  floating: boolean
+  onClose: () => void
+}
+
+export function QuotaPanel({ status, floating, onClose }: Props): React.JSX.Element {
   return (
-    <aside className="quota">
+    <aside className={`quota ${floating ? 'floating' : ''}`}>
       <div className="quota-title">
         <span className={`dot ${status?.online ? 'ok' : 'bad'}`} />
         teamclaude
-        {status?.online && status.version && <span className="muted small"> v{status.version}</span>}
+        <button className="icon-btn quota-close" title="Close" onClick={onClose}>
+          ×
+        </button>
       </div>
       {!status && <div className="muted small">Checking proxy…</div>}
       {status && !status.online && (
@@ -55,7 +64,10 @@ export function QuotaPanel({ status }: { status: ProxyStatus | null }): React.JS
       )}
       {status?.online && (
         <>
-          <div className="muted small">{status.activeSessions} active sessions in the pool</div>
+          <div className="muted small">
+            {status.version && `v${status.version} · `}
+            {status.activeSessions} active sessions in the pool
+          </div>
           <div className="accounts">
             {status.accounts.map((a) => (
               <Account key={a.name} a={a} />

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
 import type {
+  Catalog,
   ChatItem,
+  Effort,
   PermissionMode,
   ProjectInfo,
   ProxyStatus,
@@ -9,6 +11,7 @@ import type {
 } from '../../shared/types'
 import { ChatView } from './components/ChatView'
 import { Composer } from './components/Composer'
+import { ModelMenu } from './components/ModelMenu'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -16,6 +19,9 @@ import { shortPath } from './util'
 
 const POLL_MS = 5000
 const MODE_KEY = 'teamdeck.permissionMode'
+const MODEL_KEY = 'teamdeck.model'
+const EFFORT_KEY = 'teamdeck.effort'
+const SIDEBAR_KEY = 'teamdeck.sidebar'
 
 const MODES: { value: PermissionMode; label: string; hint: string }[] = [
   { value: 'default', label: 'Ask', hint: 'Ask before edits and commands' },
@@ -30,8 +36,31 @@ function loadDefaultMode(): PermissionMode {
   return MODES.some((m) => m.value === saved) ? saved! : 'acceptEdits'
 }
 
+const loadDefaultModel = (): string => localStorage.getItem(MODEL_KEY) || 'default'
+const EFFORTS: Effort[] = ['', 'low', 'medium', 'high', 'xhigh', 'max']
+const loadDefaultEffort = (): Effort => {
+  const saved = localStorage.getItem(EFFORT_KEY) as Effort | null
+  return saved && EFFORTS.includes(saved) ? saved : ''
+}
+
 function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(reducer, initialState)
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'closed')
+  /** On a narrow window the pool panel is hidden and opens over the chat. */
+  const [poolOpen, setPoolOpen] = useState(false)
+
+  useEffect(() => {
+    window.api.getCatalog().then((c) => c && setCatalog(c))
+    return window.api.onCatalog(setCatalog)
+  }, [])
+
+  const toggleSidebar = (): void => {
+    setSidebarOpen((open) => {
+      localStorage.setItem(SIDEBAR_KEY, open ? 'closed' : 'open')
+      return !open
+    })
+  }
   const [proxy, setProxy] = useState<ProxyStatus | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -67,7 +96,9 @@ function App(): React.JSX.Element {
       let items: ChatItem[] = []
       if (resume) items = await window.api.history(resume.sessionId, cwd)
       const mode = loadDefaultMode()
-      const { tabId } = await window.api.startTab({ cwd, resumeSessionId: resume?.sessionId, permissionMode: mode })
+      const model = loadDefaultModel()
+      const effort = loadDefaultEffort()
+      const { tabId } = await window.api.startTab({ cwd, resumeSessionId: resume?.sessionId, permissionMode: mode, model, effort })
       dispatch({
         type: 'open',
         tab: {
@@ -80,7 +111,9 @@ function App(): React.JSX.Element {
           draft: '',
           status: 'idle',
           permissions: [],
-          mode
+          mode,
+          modelChoice: model,
+          effortChoice: effort
         }
       })
     } catch (err) {
@@ -104,10 +137,18 @@ function App(): React.JSX.Element {
   const offline = proxy !== null && !proxy.online
 
   return (
-    <div className="layout">
-      <Sidebar onNewChat={onNewChat} onOpenSession={onOpenSession} refreshKey={refreshKey} />
+    <div className={`layout ${sidebarOpen ? '' : 'no-sidebar'}`}>
+      {sidebarOpen && <Sidebar onNewChat={onNewChat} onOpenSession={onOpenSession} refreshKey={refreshKey} onCollapse={toggleSidebar} />}
       <main className="main">
         <div className="tabs">
+          {!sidebarOpen && (
+            <button className="icon-btn tabs-btn" title="Show projects" onClick={toggleSidebar}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+          )}
           {state.tabs.map((t) => (
             <div
               key={t.id}
@@ -129,6 +170,10 @@ function App(): React.JSX.Element {
               </button>
             </div>
           ))}
+          <button className={`pool-btn ${offline ? 'bad' : ''}`} title="Subscription pool" onClick={() => setPoolOpen((o) => !o)}>
+            <span className={`dot ${offline ? 'bad' : 'ok'}`} />
+            Pool
+          </button>
         </div>
         {update && (
           <div className="notice update banner">
@@ -152,7 +197,22 @@ function App(): React.JSX.Element {
           <>
             <div className="chat-header">
               <span className="mono muted">{shortPath(active.cwd)}</span>
-              {active.model && <span className="badge">{active.model}</span>}
+              <ModelMenu
+                catalog={catalog}
+                model={active.modelChoice}
+                effort={active.effortChoice}
+                running={active.model}
+                onModel={(model) => {
+                  localStorage.setItem(MODEL_KEY, model)
+                  dispatch({ type: 'model', tabId: active.id, model })
+                  window.api.setModel(active.id, model).catch((err) => setBanner(String(err)))
+                }}
+                onEffort={(effort) => {
+                  localStorage.setItem(EFFORT_KEY, effort)
+                  dispatch({ type: 'effort', tabId: active.id, effort })
+                  window.api.setEffort(active.id, effort).catch((err) => setBanner(String(err)))
+                }}
+              />
               <select
                 className={`mode-select ${active.mode === 'bypassPermissions' ? 'danger' : ''}`}
                 value={active.mode}
@@ -170,12 +230,13 @@ function App(): React.JSX.Element {
                   </option>
                 ))}
               </select>
-              <span className="badge accent">via teamclaude</span>
             </div>
             <ChatView tab={active} />
             <Composer
               key={active.id}
               tabId={active.id}
+              sessionId={active.sessionId}
+              commands={catalog?.commands ?? []}
               running={active.status === 'running'}
               disabled={offline || active.status === 'closed' || active.status === 'error'}
               disabledReason={offline ? 'teamclaude is offline — start it with: teamclaude server' : 'This session has ended'}
@@ -183,15 +244,28 @@ function App(): React.JSX.Element {
           </>
         ) : (
           <div className="welcome">
-            <div className="welcome-title">Pick a project on the left</div>
-            <div className="muted">
-              <strong>+</strong> starts a new chat. Click an old session to continue it. Every chat goes through teamclaude, so it
-              uses your subscriptions only.
+            <div className="welcome-title">How TeamDeck works</div>
+            <ol className="steps">
+              <li>
+                <strong>Pick a project on the left.</strong> A project is a folder with your code or files. Not there? Use{' '}
+                <em>Open folder…</em> at the bottom.
+              </li>
+              <li>
+                <strong>Start a new chat or open an old one.</strong> Each chat is a Claude Code conversation. Old chats from the
+                terminal show up too, and you can continue them.
+              </li>
+              <li>
+                <strong>Talk to Claude.</strong> It reads and changes files only inside that project folder. The menu at the top
+                of the chat sets what it may do without asking.
+              </li>
+            </ol>
+            <div className="muted small">
+              Every chat runs through teamclaude (right panel), so it uses only the subscriptions in your pool.
             </div>
           </div>
         )}
       </main>
-      <QuotaPanel status={proxy} />
+      <QuotaPanel status={proxy} floating={poolOpen} onClose={() => setPoolOpen(false)} />
     </div>
   )
 }

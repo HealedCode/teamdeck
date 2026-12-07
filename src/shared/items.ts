@@ -17,8 +17,18 @@ function resultText(content: any): string {
   return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n… (truncated)` : text
 }
 
+/** Tag of the text block that carries a chat attached with the @ picker. */
+export const CHAT_REF_TAG = 'teamdeck-chat'
+
+/** The title of an attached-chat block, or null when the text is not one. */
+function chatRefTitle(text: string): string | null {
+  if (!text.startsWith(`<${CHAT_REF_TAG} `)) return null
+  const m = /title="([^"]*)"/.exec(text)
+  return (m ? m[1] : 'chat').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+}
+
 /** Text Claude Code injects into user turns that the person did not type. */
-function isInjected(text: string): boolean {
+export function isInjected(text: string): boolean {
   const t = text.trimStart()
   return (
     t.startsWith('<system-reminder>') ||
@@ -46,8 +56,12 @@ export function contentToItems(role: 'user' | 'assistant', content: any): ChatIt
   }
   const texts: string[] = []
   const images: ImageAttachment[] = []
+  const refs: string[] = []
   for (const b of blocks) {
-    if (b.type === 'tool_result') {
+    const refTitle = b.type === 'text' && b.text ? chatRefTitle(b.text) : null
+    if (refTitle !== null) {
+      refs.push(refTitle)
+    } else if (b.type === 'tool_result') {
       out.push({ kind: 'tool', id: b.tool_use_id, name: '', input: undefined, result: resultText(b.content), isError: !!b.is_error })
     } else if (b.type === 'text' && b.text && !isInjected(b.text)) {
       texts.push(b.text)
@@ -55,7 +69,7 @@ export function contentToItems(role: 'user' | 'assistant', content: any): ChatIt
       images.push({ mediaType: b.source.media_type, data: b.source.data })
     }
   }
-  if (texts.length || images.length) out.unshift({ kind: 'user', id: uid(), text: texts.join('\n'), images })
+  if (texts.length || images.length || refs.length) out.unshift({ kind: 'user', id: uid(), text: texts.join('\n'), images, refs })
   return out
 }
 

@@ -1,31 +1,26 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
-import { basename, join } from 'path'
-import { homedir } from 'os'
-import { readdir } from 'fs/promises'
-import { existsSync } from 'fs'
+import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
+import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type {
+  ChatRef,
+  Effort,
   ImageAttachment,
   PermissionDecision,
   PermissionMode,
-  ProjectInfo,
   StartTabArgs,
   TabEvent
 } from '../shared/types'
 import { captureScreenshot } from './screenshot'
-import { DASHBOARD_URL, getProxyStatus } from './proxy'
-import { SessionManager, history, summaries } from './sessions'
+import { listChats } from './chats'
+import { addProject, listProjects, removeProject } from './projects'
+import { DASHBOARD_URL, getProxyStatus, proxiedEnv } from './proxy'
+import { SessionManager, claudeExecutable, history, summaries } from './sessions'
+import { getCatalog, onCatalog, probeCatalog } from './catalog'
 import { installUpdate, startUpdater } from './updater'
 
-// The folder whose subfolders are listed as projects: TEAMDECK_ROOT, else the first
-// common projects folder that exists, else the home folder.
-const PROJECTS_ROOT =
-  process.env.TEAMDECK_ROOT ||
-  ['RiderProjects', 'projects', 'Projects', 'source/repos', 'code', 'dev']
-    .map((d) => join(homedir(), d))
-    .find((d) => existsSync(d)) ||
-  homedir()
+// A dev build runs beside the installed app; separate data keeps their storage locks apart.
+if (is.dev) app.setPath('userData', `${app.getPath('userData')}-dev`)
 
 let mainWindow: BrowserWindow | null = null
 
@@ -43,6 +38,9 @@ function createWindow(): void {
     title: 'TeamDeck',
     backgroundColor: '#14161a',
     autoHideMenuBar: true,
+    // No system title bar: the app draws its own top row and the window buttons sit on it.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#1a1d22', symbolColor: '#8b929c', height: 40 },
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -65,36 +63,43 @@ function createWindow(): void {
   }
 }
 
-async function listProjects(): Promise<ProjectInfo[]> {
-  const entries = await readdir(PROJECTS_ROOT, { withFileTypes: true }).catch(() => [])
-  const projects = entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-    .map((e) => ({ name: e.name, path: join(PROJECTS_ROOT, e.name) }))
-    .sort((a, b) => a.name.localeCompare(b.name))
-  return [{ name: basename(PROJECTS_ROOT), path: PROJECTS_ROOT }, ...projects, { name: '~ home', path: homedir() }]
-}
-
 function registerIpc(): void {
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('app:install-update', () => installUpdate())
   ipcMain.handle('proxy:status', () => getProxyStatus())
   ipcMain.handle('proxy:dashboard', () => shell.openExternal(DASHBOARD_URL))
   ipcMain.handle('projects:list', () => listProjects())
+  ipcMain.handle('projects:open', async () => {
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, { title: 'Open a project folder', properties: ['openDirectory'] })
+      : await dialog.showOpenDialog({ title: 'Open a project folder', properties: ['openDirectory'] })
+    const path = result.canceled ? undefined : result.filePaths[0]
+    if (!path) return null
+    await addProject(path)
+    return path
+  })
+  ipcMain.handle('projects:remove', (_e, path: string) => removeProject(path))
   ipcMain.handle('sessions:list', (_e, dir: string) => summaries(dir))
   ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string) => history(sessionId, dir))
+  ipcMain.handle('chats:all', () => listChats())
   ipcMain.handle('tab:start', async (_e, args: StartTabArgs) => {
     // Never start Claude Code outside the pool: without the proxy it would bill elsewhere.
     const status = await getProxyStatus()
     if (!status.online) throw new Error(`teamclaude is not running (${status.error}). Start it with: teamclaude server`)
     return { tabId: sessions.start(args) }
   })
-  ipcMain.handle('tab:send', (_e, tabId: string, text: string, images: ImageAttachment[]) => sessions.send(tabId, text, images))
+  ipcMain.handle('tab:send', (_e, tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]) =>
+    sessions.send(tabId, text, images, refs ?? [])
+  )
   ipcMain.handle('tab:interrupt', (_e, tabId: string) => sessions.interrupt(tabId))
   ipcMain.handle('tab:close', (_e, tabId: string) => sessions.close(tabId))
   ipcMain.handle('tab:permission', (_e, tabId: string, requestId: string, decision: PermissionDecision) =>
     sessions.respond(tabId, requestId, decision)
   )
   ipcMain.handle('tab:mode', (_e, tabId: string, mode: PermissionMode) => sessions.setMode(tabId, mode))
+  ipcMain.handle('tab:model', (_e, tabId: string, model: string) => sessions.setModel(tabId, model))
+  ipcMain.handle('tab:effort', (_e, tabId: string, effort: Effort) => sessions.setEffort(tabId, effort))
+  ipcMain.handle('catalog:get', () => getCatalog())
   ipcMain.handle('screenshot:capture', () => captureScreenshot())
 }
 
@@ -104,6 +109,11 @@ app.whenReady().then(() => {
   registerIpc()
   createWindow()
   startUpdater((state) => mainWindow?.webContents.send('app:update', state))
+  onCatalog((catalog) => mainWindow?.webContents.send('catalog', catalog))
+  // Fill the model menu and "/" hints before the first chat; only through the pool.
+  void getProxyStatus().then((s) => {
+    if (s.online) void probeCatalog(proxiedEnv(), claudeExecutable())
+  })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

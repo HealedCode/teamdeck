@@ -1,17 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ImageAttachment } from '../../../shared/types'
+import type { Catalog, ChatListing, ChatRef, ImageAttachment } from '../../../shared/types'
 import { imageSrc, toAttachment } from '../util'
+import { ChatPicker } from './ChatPicker'
 
 interface Props {
   tabId: string
+  /** Session of this tab, kept out of the @ picker. */
+  sessionId: string | null
+  /** Slash commands Claude Code offers, for the "/" hints. */
+  commands: Catalog['commands']
   running: boolean
   disabled: boolean
   disabledReason?: string
 }
 
-export function Composer({ tabId, running, disabled, disabledReason }: Props): React.JSX.Element {
+export function Composer({ tabId, sessionId, commands, running, disabled, disabledReason }: Props): React.JSX.Element {
   const [text, setText] = useState('')
   const [images, setImages] = useState<ImageAttachment[]>([])
+  const [refs, setRefs] = useState<ChatRef[]>([])
+  /** Open @ picker: where the typed "@" was, to put it back if nothing is picked; -1 when opened by the button. */
+  const [picker, setPicker] = useState<{ at: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -89,14 +97,98 @@ export function Composer({ tabId, running, disabled, disabledReason }: Props): R
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // "/" hints: while the message is a single word that starts with "/".
+  const [cmdIndex, setCmdIndex] = useState(0)
+  const [cmdDismissed, setCmdDismissed] = useState(false)
+  const cmdQuery = /^\/(\S*)$/.exec(text)?.[1]
+  const cmdMatches =
+    cmdQuery === undefined || cmdDismissed
+      ? []
+      : commands
+          .filter((c) => c.name.toLowerCase().includes(cmdQuery.toLowerCase()))
+          .sort((a, b) => Number(!a.name.startsWith(cmdQuery)) - Number(!b.name.startsWith(cmdQuery)))
+          .slice(0, 40)
+
+  const pickCommand = (name: string): void => {
+    setText(`/${name} `)
+    setCmdIndex(0)
+    focusAt(name.length + 2)
+  }
+
+  const empty = !text.trim() && images.length === 0 && refs.length === 0
+
   const send = (): void => {
-    if (disabled || running || (!text.trim() && images.length === 0)) return
-    window.api.send(tabId, text, images).catch((err) => setError(String(err)))
+    if (disabled || running || empty) return
+    window.api.send(tabId, text, images, refs).catch((err) => setError(String(err)))
     setText('')
     setImages([])
+    setRefs([])
+  }
+
+  const focusAt = (pos: number): void => {
+    requestAnimationFrame(() => {
+      area.current?.focus()
+      area.current?.setSelectionRange(pos, pos)
+    })
+  }
+
+  const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>): void => {
+    const value = e.target.value
+    const caret = e.target.selectionStart
+    // A typed "@" at the start of a word opens the chat picker instead of going into the text.
+    const typedAt = value.length === text.length + 1 && value[caret - 1] === '@' && (caret === 1 || /\s/.test(value[caret - 2]))
+    if (typedAt) {
+      setText(value.slice(0, caret - 1) + value.slice(caret))
+      setPicker({ at: caret - 1 })
+    } else {
+      setText(value)
+    }
+    setCmdIndex(0)
+    if (!value.startsWith('/')) setCmdDismissed(false)
+  }
+
+  const closePicker = (): void => {
+    if (!picker) return
+    // Nothing picked: the "@" goes back, so file mentions like @src/app.ts still work.
+    if (picker.at >= 0) {
+      setText((t) => `${t.slice(0, picker.at)}@${t.slice(picker.at)}`)
+      focusAt(picker.at + 1)
+    } else {
+      area.current?.focus()
+    }
+    setPicker(null)
+  }
+
+  const pick = (chat: ChatListing): void => {
+    setRefs((prev) => (prev.some((r) => r.sessionId === chat.sessionId) ? prev : [...prev, { sessionId: chat.sessionId, title: chat.title, cwd: chat.cwd }]))
+    const at = picker?.at ?? -1
+    setPicker(null)
+    focusAt(at >= 0 ? at : text.length)
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (cmdMatches.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const step = e.key === 'ArrowDown' ? 1 : -1
+        setCmdIndex((i) => (i + step + cmdMatches.length) % cmdMatches.length)
+        return
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        const chosen = cmdMatches[Math.min(cmdIndex, cmdMatches.length - 1)]
+        // Enter on a command that is already typed in full sends it.
+        if (e.key === 'Tab' || chosen.name !== cmdQuery) {
+          e.preventDefault()
+          pickCommand(chosen.name)
+          return
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setCmdDismissed(true)
+        return
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send()
@@ -115,6 +207,37 @@ export function Composer({ tabId, running, disabled, disabledReason }: Props): R
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
     >
+      {cmdMatches.length > 0 && !picker && (
+        <div className="commands">
+          {cmdMatches.map((c, i) => (
+            <button
+              key={c.name}
+              className={`command ${i === Math.min(cmdIndex, cmdMatches.length - 1) ? 'active' : ''}`}
+              onMouseEnter={() => setCmdIndex(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pickCommand(c.name)}
+            >
+              <span className="command-name">/{c.name}</span>
+              {c.argumentHint && <span className="command-hint">{c.argumentHint}</span>}
+              <span className="command-desc">{c.description}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {picker && <ChatPicker excludeSessionId={sessionId} onPick={pick} onClose={closePicker} />}
+      {refs.length > 0 && (
+        <div className="refs">
+          {refs.map((r) => (
+            <span key={r.sessionId} className="ref-chip" title={`${r.title}\n${r.cwd ?? ''}`}>
+              <span className="ref-label">Chat:</span>
+              <span className="ref-title">{r.title}</span>
+              <button title="Remove" onClick={() => setRefs(refs.filter((x) => x.sessionId !== r.sessionId))}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       {images.length > 0 && (
         <div className="attachments">
           {images.map((img, i) => (
@@ -140,13 +263,32 @@ export function Composer({ tabId, running, disabled, disabledReason }: Props): R
             <circle cx="12" cy="12" r="3" />
           </svg>
         </button>
+        <button
+          className={`icon-btn snip ${picker ? 'active' : ''}`}
+          title="Attach another chat (or type @)"
+          disabled={disabled}
+          // The picker closes on outside mousedown; this button toggles it itself.
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => (picker ? closePicker() : setPicker({ at: -1 }))}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+            <path d="M9 12h6M12 9v6" />
+          </svg>
+        </button>
         <textarea
           ref={area}
           rows={1}
           value={text}
-          placeholder={disabled ? disabledReason : running ? 'Claude is working… Esc to stop' : 'Message Claude — Ctrl+V pastes images, Ctrl+Shift+S snips the screen'}
+          placeholder={
+            disabled
+              ? disabledReason
+              : running
+                ? 'Claude is working… Esc to stop'
+                : 'Message Claude — / for commands, @ attaches another chat, Ctrl+V pastes images'
+          }
           disabled={disabled}
-          onChange={(e) => setText(e.target.value)}
+          onChange={onChange}
           onPaste={onPaste}
           onKeyDown={onKeyDown}
         />
@@ -155,7 +297,7 @@ export function Composer({ tabId, running, disabled, disabledReason }: Props): R
             Stop
           </button>
         ) : (
-          <button className="btn primary" disabled={disabled || (!text.trim() && images.length === 0)} onClick={send}>
+          <button className="btn primary" disabled={disabled || empty} onClick={send}>
             Send
           </button>
         )}

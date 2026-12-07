@@ -1,5 +1,5 @@
 import { mergeItems } from '../../shared/items'
-import type { ChatItem, PermissionMode, PermissionRequest, TabEvent, TabStatus } from '../../shared/types'
+import type { ChatItem, Effort, PermissionMode, PermissionRequest, TabEvent, TabStatus } from '../../shared/types'
 
 export interface TabState {
   id: string
@@ -12,6 +12,9 @@ export interface TabState {
   status: TabStatus
   permissions: PermissionRequest[]
   mode: PermissionMode
+  /** Model menu value for this tab. */
+  modelChoice: string
+  effortChoice: Effort
 }
 
 export interface DeckState {
@@ -24,6 +27,8 @@ export type Action =
   | { type: 'close'; tabId: string }
   | { type: 'activate'; tabId: string }
   | { type: 'mode'; tabId: string; mode: PermissionMode }
+  | { type: 'model'; tabId: string; model: string }
+  | { type: 'effort'; tabId: string; effort: Effort }
   | { type: 'event'; tabId: string; event: TabEvent }
 
 export const initialState: DeckState = { tabs: [], activeTabId: null }
@@ -60,6 +65,10 @@ export function reducer(state: DeckState, action: Action): DeckState {
       return { ...state, activeTabId: action.tabId }
     case 'mode':
       return { ...state, tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, mode: action.mode } : t)) }
+    case 'model':
+      return { ...state, tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, modelChoice: action.model } : t)) }
+    case 'effort':
+      return { ...state, tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, effortChoice: action.effort } : t)) }
     case 'event':
       return {
         ...state,
