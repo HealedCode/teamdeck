@@ -19,17 +19,34 @@ Every session runs through the teamclaude proxy and nothing else:
   `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and the other credential variables removed,
   so it can never fall back to pay-per-token API billing.
 
-## Run
+## Install
 
-Requires Node.js 20+ and a running `teamclaude server`.
+Download `claude-deck-<version>-setup.exe` from
+[Releases](https://github.com/HealedCode/claude-deck/releases) and run it. The app checks
+for new releases every few hours, downloads them in the background and offers
+**Restart to update**; otherwise the update installs the next time the app quits.
+
+The installer is not code-signed yet, so Windows SmartScreen asks once: *More info → Run anyway*.
+
+You need a running `teamclaude server` with at least one account
+(`npm i -g @karpeleslab/teamclaude`, then `teamclaude login`).
+
+## Develop
+
+Requires Node.js 20+.
 
 ```bash
 npm install
 npm run dev        # development, with hot reload
-npm run build:win  # installer in dist/
+npm run build:win  # local installer in dist/, nothing published
+npm run release    # bump the patch version and push the tag; CI publishes the release
 ```
 
-Projects are read from `~/RiderProjects`; set `CLAUDE_DECK_ROOT` to use another folder.
+Projects are the subfolders of the first of `~/RiderProjects`, `~/projects`,
+`~/source/repos`, `~/code`, `~/dev` that exists; set `CLAUDE_DECK_ROOT` to choose another.
+
+The installed app and your checkout are separate: you can work on Claude Deck from inside
+Claude Deck, and a broken change only affects `npm run dev`, never the installed copy.
 
 ## Stack
 
@@ -41,3 +58,14 @@ Electron + electron-vite, React, TypeScript, `@anthropic-ai/claude-agent-sdk`.
 | `src/main/sessions.ts` | one long-lived Claude Code process per tab, via the Agent SDK |
 | `src/shared/` | types and message-to-row conversion shared by both sides |
 | `src/renderer/` | the React UI |
+| `src/main/updater.ts` | background updates from GitHub Releases |
+
+## Disclaimer
+
+Community project, not affiliated with or endorsed by Anthropic. It drives the official
+Claude Code agent through the Claude Agent SDK. You are responsible for using your
+accounts within the terms that apply to them.
+
+## License
+
+MIT

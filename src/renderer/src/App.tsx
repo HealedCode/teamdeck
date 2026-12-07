@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
-import type { ChatItem, ProjectInfo, ProxyStatus, SessionSummary } from '../../shared/types'
+import type { ChatItem, ProjectInfo, ProxyStatus, SessionSummary, UpdateState } from '../../shared/types'
 import { ChatView } from './components/ChatView'
 import { Composer } from './components/Composer'
 import { QuotaPanel } from './components/QuotaPanel'
@@ -14,6 +14,9 @@ function App(): React.JSX.Element {
   const [proxy, setProxy] = useState<ProxyStatus | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [update, setUpdate] = useState<UpdateState | null>(null)
+
+  useEffect(() => window.api.onUpdate(setUpdate), [])
 
   useEffect(() => {
     let alive = true
@@ -104,6 +107,16 @@ function App(): React.JSX.Element {
             </div>
           ))}
         </div>
+        {update && (
+          <div className="notice update banner">
+            {update.status === 'ready' ? `Version ${update.version} is ready.` : `Downloading version ${update.version}…`}
+            {update.status === 'ready' && (
+              <button className="btn primary" onClick={() => window.api.installUpdate()}>
+                Restart to update
+              </button>
+            )}
+          </div>
+        )}
         {banner && (
           <div className="notice danger banner">
             {banner}

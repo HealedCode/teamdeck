@@ -2,7 +2,21 @@ import { query, listSessions, getSessionMessages } from '@anthropic-ai/claude-ag
 import type { Query, SDKMessage, SDKUserMessage, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { contentToItems, mergeItems, uid } from '../shared/items'
 import type { ChatItem, ImageAttachment, SessionSummary, StartTabArgs, TabEvent } from '../shared/types'
+import { app } from 'electron'
+import { createRequire } from 'module'
 import { proxiedEnv } from './proxy'
+
+/**
+ * In a packaged app the SDK's bundled claude binary sits in app.asar.unpacked, where the
+ * SDK's own lookup (inside app.asar) cannot execute it. Point it there explicitly.
+ */
+function claudeExecutable(): string | undefined {
+  if (!app.isPackaged) return undefined
+  const ext = process.platform === 'win32' ? '.exe' : ''
+  const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`
+  const dir = createRequire(__filename).resolve(pkg).replace(/package\.json$/, '')
+  return `${dir}claude${ext}`.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1')
+}
 
 type Emit = (tabId: string, event: TabEvent) => void
 type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
@@ -36,6 +50,7 @@ class Tab {
         cwd: this.args.cwd,
         resume: this.args.resumeSessionId,
         env: proxiedEnv(),
+        pathToClaudeCodeExecutable: claudeExecutable(),
         settingSources: ['user', 'project', 'local'],
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         includePartialMessages: true,

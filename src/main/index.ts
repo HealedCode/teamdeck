@@ -1,14 +1,23 @@
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { homedir } from 'os'
 import { readdir } from 'fs/promises'
+import { existsSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type { ImageAttachment, ProjectInfo, StartTabArgs, TabEvent } from '../shared/types'
 import { DASHBOARD_URL, getProxyStatus } from './proxy'
 import { SessionManager, history, summaries } from './sessions'
+import { installUpdate, startUpdater } from './updater'
 
-const PROJECTS_ROOT = process.env.CLAUDE_DECK_ROOT || join(homedir(), 'RiderProjects')
+// The folder whose subfolders are listed as projects: CLAUDE_DECK_ROOT, else the first
+// common projects folder that exists, else the home folder.
+const PROJECTS_ROOT =
+  process.env.CLAUDE_DECK_ROOT ||
+  ['RiderProjects', 'projects', 'Projects', 'source/repos', 'code', 'dev']
+    .map((d) => join(homedir(), d))
+    .find((d) => existsSync(d)) ||
+  homedir()
 
 let mainWindow: BrowserWindow | null = null
 
@@ -54,10 +63,12 @@ async function listProjects(): Promise<ProjectInfo[]> {
     .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
     .map((e) => ({ name: e.name, path: join(PROJECTS_ROOT, e.name) }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  return [{ name: 'RiderProjects', path: PROJECTS_ROOT }, ...projects, { name: '~ home', path: homedir() }]
+  return [{ name: basename(PROJECTS_ROOT), path: PROJECTS_ROOT }, ...projects, { name: '~ home', path: homedir() }]
 }
 
 function registerIpc(): void {
+  ipcMain.handle('app:version', () => app.getVersion())
+  ipcMain.handle('app:install-update', () => installUpdate())
   ipcMain.handle('proxy:status', () => getProxyStatus())
   ipcMain.handle('proxy:dashboard', () => shell.openExternal(DASHBOARD_URL))
   ipcMain.handle('projects:list', () => listProjects())
@@ -82,6 +93,7 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
   registerIpc()
   createWindow()
+  startUpdater((state) => mainWindow?.webContents.send('app:update', state))
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

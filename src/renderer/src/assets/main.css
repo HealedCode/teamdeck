@@ -772,3 +772,8 @@ code,
 .bar-fill.hot {
   background: var(--bad);
 }
+
+.notice.update {
+  background: var(--accent-soft);
+  border: 1px solid rgba(217, 119, 87, 0.4);
+}

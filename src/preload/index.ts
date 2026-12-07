@@ -1,7 +1,14 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { DeckApi, TabEvent } from '../shared/types'
+import type { DeckApi, TabEvent, UpdateState } from '../shared/types'
 
 const api: DeckApi = {
+  appVersion: () => ipcRenderer.invoke('app:version'),
+  installUpdate: () => ipcRenderer.invoke('app:install-update'),
+  onUpdate: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, state: UpdateState): void => listener(state)
+    ipcRenderer.on('app:update', handler)
+    return () => ipcRenderer.removeListener('app:update', handler)
+  },
   proxyStatus: () => ipcRenderer.invoke('proxy:status'),
   openDashboard: () => ipcRenderer.invoke('proxy:dashboard'),
   listProjects: () => ipcRenderer.invoke('projects:list'),

@@ -81,7 +81,12 @@ export interface StartTabArgs {
   resumeSessionId?: string
 }
 
+export type UpdateState = { status: 'downloading' | 'ready'; version: string }
+
 export interface DeckApi {
+  appVersion(): Promise<string>
+  onUpdate(listener: (state: UpdateState) => void): () => void
+  installUpdate(): Promise<void>
   proxyStatus(): Promise<ProxyStatus>
   openDashboard(): Promise<void>
   listProjects(): Promise<ProjectInfo[]>
