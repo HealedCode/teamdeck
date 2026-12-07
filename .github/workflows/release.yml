@@ -1,10 +1,17 @@
 # Builds the Windows installer and publishes it as a GitHub Release when a v* tag is pushed.
 # Installed copies of the app pick the release up through electron-updater.
+# sdk-update.yml calls it directly: a tag pushed by a workflow does not start other workflows.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to build and publish, e.g. v1.0.3
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,8 +19,12 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -28,7 +39,7 @@ jobs:
       # release if it is missing, which races into duplicate releases. Create it first.
       - name: Create release
         shell: bash
-        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "${TAG#v}" --generate-notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

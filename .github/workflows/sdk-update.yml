@@ -1,0 +1,69 @@
+# Once a week: when a newer Claude Agent SDK is out, update it and release TeamDeck.
+# The SDK carries the Claude Code that TeamDeck runs, so this is how new models,
+# effort levels and slash commands reach installed copies of the app.
+name: SDK update
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sdk-update
+
+jobs:
+  bump:
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Compare SDK versions
+        id: check
+        shell: bash
+        run: |
+          current=$(node -p "require('./package-lock.json').packages['node_modules/@anthropic-ai/claude-agent-sdk'].version")
+          latest=$(npm view @anthropic-ai/claude-agent-sdk version)
+          echo "current=$current latest=$latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          if [ "$current" != "$latest" ]; then echo "update=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Update and check the build
+        if: steps.check.outputs.update == 'true'
+        shell: bash
+        run: |
+          npm ci
+          npm install "@anthropic-ai/claude-agent-sdk@${{ steps.check.outputs.latest }}" --save
+          npm run typecheck
+          npx electron-vite build
+
+      - name: Commit, tag and push
+        id: release
+        if: steps.check.outputs.update == 'true'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "chore: Claude Agent SDK ${{ steps.check.outputs.latest }}"
+          npm version patch -m "release: %s"
+          git push origin main --follow-tags
+          echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: bump
+    if: needs.bump.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.bump.outputs.tag }}
+    secrets: inherit
