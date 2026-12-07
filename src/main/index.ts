@@ -10,10 +10,10 @@ import { DASHBOARD_URL, getProxyStatus } from './proxy'
 import { SessionManager, history, summaries } from './sessions'
 import { installUpdate, startUpdater } from './updater'
 
-// The folder whose subfolders are listed as projects: CLAUDE_DECK_ROOT, else the first
+// The folder whose subfolders are listed as projects: TEAMDECK_ROOT, else the first
 // common projects folder that exists, else the home folder.
 const PROJECTS_ROOT =
-  process.env.CLAUDE_DECK_ROOT ||
+  process.env.TEAMDECK_ROOT ||
   ['RiderProjects', 'projects', 'Projects', 'source/repos', 'code', 'dev']
     .map((d) => join(homedir(), d))
     .find((d) => existsSync(d)) ||
@@ -32,7 +32,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    title: 'Claude Deck',
+    title: 'TeamDeck',
     backgroundColor: '#14161a',
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -89,7 +89,7 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('dev.claude-deck')
+  electronApp.setAppUserModelId('dev.teamdeck')
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
   registerIpc()
   createWindow()

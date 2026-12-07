@@ -33,7 +33,7 @@ export function Sidebar({ onNewChat, onOpenSession, refreshKey }: Props): React.
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-mark" />
-        Claude Deck
+        TeamDeck
       </div>
       <div className="section-label">Projects</div>
       <nav className="project-list">

@@ -1,4 +1,4 @@
-# Claude Deck
+# TeamDeck
 
 A desktop chat app for Claude Code, built for running several sessions at once through
 [teamclaude](https://github.com/KarpelesLab/teamclaude), the multi-account subscription pool.
@@ -21,8 +21,8 @@ Every session runs through the teamclaude proxy and nothing else:
 
 ## Install
 
-Download `claude-deck-<version>-setup.exe` from
-[Releases](https://github.com/HealedCode/claude-deck/releases) and run it. The app checks
+Download `teamdeck-<version>-setup.exe` from
+[Releases](https://github.com/HealedCode/teamdeck/releases) and run it. The app checks
 for new releases every few hours, downloads them in the background and offers
 **Restart to update**; otherwise the update installs the next time the app quits.
 
@@ -43,10 +43,10 @@ npm run release    # bump the patch version and push the tag; CI publishes the r
 ```
 
 Projects are the subfolders of the first of `~/RiderProjects`, `~/projects`,
-`~/source/repos`, `~/code`, `~/dev` that exists; set `CLAUDE_DECK_ROOT` to choose another.
+`~/source/repos`, `~/code`, `~/dev` that exists; set `TEAMDECK_ROOT` to choose another.
 
-The installed app and your checkout are separate: you can work on Claude Deck from inside
-Claude Deck, and a broken change only affects `npm run dev`, never the installed copy.
+The installed app and your checkout are separate: you can work on TeamDeck from inside
+TeamDeck, and a broken change only affects `npm run dev`, never the installed copy.
 
 ## Stack
 

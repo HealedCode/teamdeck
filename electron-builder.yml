@@ -1,5 +1,5 @@
-appId: dev.claudedeck.app
-productName: Claude Deck
+appId: dev.teamdeck.app
+productName: TeamDeck
 directories:
   buildResources: build
 files:
@@ -15,11 +15,11 @@ asarUnpack:
   # The Agent SDK runs a native claude binary; executables cannot run from inside app.asar.
   - node_modules/@anthropic-ai/claude-agent-sdk-*/**
 win:
-  executableName: claude-deck
+  executableName: teamdeck
   target:
     - nsis
 nsis:
-  artifactName: claude-deck-${version}-setup.${ext}
+  artifactName: teamdeck-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
@@ -29,16 +29,16 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
 dmg:
-  artifactName: claude-deck-${version}.${ext}
+  artifactName: teamdeck-${version}.${ext}
 linux:
   target:
     - AppImage
   category: Development
 appImage:
-  artifactName: claude-deck-${version}.${ext}
+  artifactName: teamdeck-${version}.${ext}
 npmRebuild: false
 publish:
   provider: github
   owner: HealedCode
-  repo: claude-deck
+  repo: teamdeck
   releaseType: release
