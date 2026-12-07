@@ -1,7 +1,15 @@
 import { query, listSessions, getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
-import type { Query, SDKMessage, SDKUserMessage, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import type { Query, SDKMessage, SDKUserMessage, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 import { contentToItems, mergeItems, uid } from '../shared/items'
-import type { ChatItem, ImageAttachment, SessionSummary, StartTabArgs, TabEvent } from '../shared/types'
+import type {
+  ChatItem,
+  ImageAttachment,
+  PermissionDecision,
+  PermissionMode,
+  SessionSummary,
+  StartTabArgs,
+  TabEvent
+} from '../shared/types'
 import { app } from 'electron'
 import { createRequire } from 'module'
 import { proxiedEnv } from './proxy'
@@ -29,14 +37,17 @@ class Tab {
   private wake: (() => void) | null = null
   private closed = false
   private draft = ''
-  private pending = new Map<string, (allow: boolean) => void>()
+  private pending = new Map<string, (decision: PermissionDecision) => void>()
   private q: Query | null = null
+  private mode: PermissionMode
 
   constructor(
     readonly id: string,
     private readonly args: StartTabArgs,
     private readonly emit: Emit
-  ) {}
+  ) {
+    this.mode = args.permissionMode ?? 'default'
+  }
 
   /**
    * Claude Code starts on the first message, not when the tab opens: only viewing an old
@@ -54,7 +65,11 @@ class Tab {
         settingSources: ['user', 'project', 'local'],
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         includePartialMessages: true,
-        canUseTool: (toolName, input, { signal }) => this.askPermission(toolName, input, signal)
+        permissionMode: this.mode,
+        // Lets the person switch a running tab to "bypass" from the mode menu; the tab still
+        // starts in whatever mode they picked.
+        allowDangerouslySkipPermissions: true,
+        canUseTool: (toolName, input, { signal, suggestions }) => this.askPermission(toolName, input, signal, suggestions)
       }
     })
     void this.pump(this.q)
@@ -86,28 +101,45 @@ class Tab {
     await this.q?.interrupt()
   }
 
-  respond(requestId: string, allow: boolean): void {
-    this.pending.get(requestId)?.(allow)
+  respond(requestId: string, decision: PermissionDecision): void {
+    this.pending.get(requestId)?.(decision)
+  }
+
+  async setMode(mode: PermissionMode): Promise<void> {
+    this.mode = mode
+    // Before the first message there is no process yet; ensureStarted picks the mode up.
+    await this.q?.setPermissionMode(mode)
   }
 
   close(): void {
     this.closed = true
-    for (const resolve of this.pending.values()) resolve(false)
+    for (const resolve of this.pending.values()) resolve('deny')
     this.wake?.()
     this.q?.close()
   }
 
-  private askPermission(toolName: string, input: Record<string, unknown>, signal: AbortSignal): Promise<PermissionResult> {
+  private askPermission(
+    toolName: string,
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+    suggestions: PermissionUpdate[] | undefined
+  ): Promise<PermissionResult> {
     const requestId = uid()
-    this.emit(this.id, { type: 'permission', request: { requestId, toolName, input } })
+    const canAlwaysAllow = !!suggestions?.length
+    this.emit(this.id, { type: 'permission', request: { requestId, toolName, input, canAlwaysAllow } })
     return new Promise<PermissionResult>((resolve) => {
-      const finish = (allow: boolean): void => {
+      const finish = (decision: PermissionDecision): void => {
+        if (!this.pending.has(requestId)) return
         this.pending.delete(requestId)
         this.emit(this.id, { type: 'permission-resolved', requestId })
-        resolve(allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user declined this action.' })
+        if (decision === 'deny') resolve({ behavior: 'deny', message: 'The user declined this action.' })
+        // "Always" applies the rules Claude Code suggested, the same as the terminal's
+        // "don't ask again" choice.
+        else if (decision === 'always' && canAlwaysAllow) resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: suggestions })
+        else resolve({ behavior: 'allow', updatedInput: input })
       }
       this.pending.set(requestId, finish)
-      signal.addEventListener('abort', () => finish(false), { once: true })
+      signal.addEventListener('abort', () => finish('deny'), { once: true })
     })
   }
 
@@ -190,8 +222,12 @@ export class SessionManager {
     return this.require(tabId).interrupt()
   }
 
-  respond(tabId: string, requestId: string, allow: boolean): void {
-    this.tabs.get(tabId)?.respond(requestId, allow)
+  respond(tabId: string, requestId: string, decision: PermissionDecision): void {
+    this.tabs.get(tabId)?.respond(requestId, decision)
+  }
+
+  setMode(tabId: string, mode: PermissionMode): Promise<void> {
+    return this.require(tabId).setMode(mode)
   }
 
   close(tabId: string): void {

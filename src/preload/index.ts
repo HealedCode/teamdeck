@@ -18,7 +18,9 @@ const api: DeckApi = {
   send: (tabId, text, images) => ipcRenderer.invoke('tab:send', tabId, text, images),
   interrupt: (tabId) => ipcRenderer.invoke('tab:interrupt', tabId),
   closeTab: (tabId) => ipcRenderer.invoke('tab:close', tabId),
-  respondPermission: (tabId, requestId, allow) => ipcRenderer.invoke('tab:permission', tabId, requestId, allow),
+  respondPermission: (tabId, requestId, decision) => ipcRenderer.invoke('tab:permission', tabId, requestId, decision),
+  setMode: (tabId, mode) => ipcRenderer.invoke('tab:mode', tabId, mode),
+  captureScreenshot: () => ipcRenderer.invoke('screenshot:capture'),
   onTabEvent: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, tabId: string, event: TabEvent): void => listener(tabId, event)
     ipcRenderer.on('tab:event', handler)

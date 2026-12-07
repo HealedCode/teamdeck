@@ -38,7 +38,7 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }): Reac
   )
 }
 
-function Row({ item }: { item: ChatItem }): React.JSX.Element | null {
+function Row({ item, onZoom }: { item: ChatItem; onZoom: (src: string) => void }): React.JSX.Element | null {
   switch (item.kind) {
     case 'user':
       return (
@@ -46,7 +46,7 @@ function Row({ item }: { item: ChatItem }): React.JSX.Element | null {
           {item.images.length > 0 && (
             <div className="msg-images">
               {item.images.map((img, i) => (
-                <img key={i} src={imageSrc(img)} alt="" />
+                <img key={i} src={imageSrc(img)} alt="" onClick={() => onZoom(imageSrc(img))} />
               ))}
             </div>
           )}
@@ -83,10 +83,19 @@ function PermissionCard({ tabId, p }: { tabId: string; p: PermissionRequest }): 
         <pre>{JSON.stringify(p.input, null, 2)}</pre>
       </details>
       <div className="permission-actions">
-        <button className="btn" onClick={() => window.api.respondPermission(tabId, p.requestId, false)}>
+        <button className="btn" onClick={() => window.api.respondPermission(tabId, p.requestId, 'deny')}>
           Deny
         </button>
-        <button className="btn primary" onClick={() => window.api.respondPermission(tabId, p.requestId, true)}>
+        {p.canAlwaysAllow && (
+          <button
+            className="btn"
+            title="Allow and stop asking for this kind of action"
+            onClick={() => window.api.respondPermission(tabId, p.requestId, 'always')}
+          >
+            Always allow
+          </button>
+        )}
+        <button className="btn primary" onClick={() => window.api.respondPermission(tabId, p.requestId, 'allow')}>
           Allow
         </button>
       </div>
@@ -97,6 +106,7 @@ function PermissionCard({ tabId, p }: { tabId: string; p: PermissionRequest }): 
 export function ChatView({ tab }: { tab: TabState }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const [zoom, setZoom] = useState<string | null>(null)
 
   useEffect(() => {
     stick.current = true
@@ -122,7 +132,7 @@ export function ChatView({ tab }: { tab: TabState }): React.JSX.Element {
           </div>
         )}
         {tab.items.map((item) => (
-          <Row key={item.id} item={item} />
+          <Row key={item.id} item={item} onZoom={setZoom} />
         ))}
         {tab.draft && <div className="msg assistant markdown streaming">{md(tab.draft)}</div>}
         {tab.status === 'running' && !tab.draft && tab.permissions.length === 0 && (
@@ -136,6 +146,11 @@ export function ChatView({ tab }: { tab: TabState }): React.JSX.Element {
           <PermissionCard key={p.requestId} tabId={tab.id} p={p} />
         ))}
       </div>
+      {zoom && (
+        <div className="lightbox" onClick={() => setZoom(null)}>
+          <img src={zoom} alt="" />
+        </div>
+      )}
     </div>
   )
 }

@@ -24,6 +24,14 @@ jobs:
 
       - run: npm run build
 
+      # electron-builder uploads several files in parallel and each upload creates the
+      # release if it is missing, which races into duplicate releases. Create it first.
+      - name: Create release
+        shell: bash
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build installer and publish release
         run: npx electron-builder --win --publish always
         env:

@@ -62,7 +62,13 @@ export interface PermissionRequest {
   requestId: string
   toolName: string
   input: unknown
+  /** Claude Code offered a rule that would stop asking for this kind of call. */
+  canAlwaysAllow: boolean
 }
+
+export type PermissionDecision = 'allow' | 'always' | 'deny'
+
+export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'plan' | 'bypassPermissions'
 
 /** Events the main process pushes to the renderer for one open tab. */
 export type TabEvent =
@@ -79,6 +85,7 @@ export interface StartTabArgs {
   cwd: string
   /** Resume this Claude Code session instead of starting a new one. */
   resumeSessionId?: string
+  permissionMode?: PermissionMode
 }
 
 export type UpdateState = { status: 'downloading' | 'ready'; version: string }
@@ -96,7 +103,10 @@ export interface DeckApi {
   send(tabId: string, text: string, images: ImageAttachment[]): Promise<void>
   interrupt(tabId: string): Promise<void>
   closeTab(tabId: string): Promise<void>
-  respondPermission(tabId: string, requestId: string, allow: boolean): Promise<void>
+  respondPermission(tabId: string, requestId: string, decision: PermissionDecision): Promise<void>
+  setMode(tabId: string, mode: PermissionMode): Promise<void>
+  /** Opens the Windows snipping overlay and resolves with the captured image, or null. */
+  captureScreenshot(): Promise<ImageAttachment | null>
   onTabEvent(listener: (tabId: string, event: TabEvent) => void): () => void
   /** Absolute path of a dropped file. */
   pathForFile(file: File): string

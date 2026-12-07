@@ -1,5 +1,5 @@
 import { mergeItems } from '../../shared/items'
-import type { ChatItem, PermissionRequest, TabEvent, TabStatus } from '../../shared/types'
+import type { ChatItem, PermissionMode, PermissionRequest, TabEvent, TabStatus } from '../../shared/types'
 
 export interface TabState {
   id: string
@@ -11,6 +11,7 @@ export interface TabState {
   draft: string
   status: TabStatus
   permissions: PermissionRequest[]
+  mode: PermissionMode
 }
 
 export interface DeckState {
@@ -22,6 +23,7 @@ export type Action =
   | { type: 'open'; tab: TabState }
   | { type: 'close'; tabId: string }
   | { type: 'activate'; tabId: string }
+  | { type: 'mode'; tabId: string; mode: PermissionMode }
   | { type: 'event'; tabId: string; event: TabEvent }
 
 export const initialState: DeckState = { tabs: [], activeTabId: null }
@@ -56,6 +58,8 @@ export function reducer(state: DeckState, action: Action): DeckState {
     }
     case 'activate':
       return { ...state, activeTabId: action.tabId }
+    case 'mode':
+      return { ...state, tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, mode: action.mode } : t)) }
     case 'event':
       return {
         ...state,

@@ -62,6 +62,33 @@ export function Composer({ tabId, running, disabled, disabledReason }: Props): R
     if (paths.length) setText((t) => `${t}${t && !t.endsWith(' ') ? ' ' : ''}${paths.map((p) => `@"${p}"`).join(' ')} `)
   }
 
+  const [capturing, setCapturing] = useState(false)
+  const capture = async (): Promise<void> => {
+    if (capturing) return
+    setCapturing(true)
+    try {
+      const shot = await window.api.captureScreenshot()
+      if (shot) setImages((prev) => [...prev, shot])
+    } catch {
+      setError('Screenshot failed.')
+    } finally {
+      setCapturing(false)
+      area.current?.focus()
+    }
+  }
+
+  useEffect(() => {
+    // Ctrl+Shift+S anywhere in the window: snip a region straight into this message.
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && e.shiftKey && e.code === 'KeyS') {
+        e.preventDefault()
+        void capture()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   const send = (): void => {
     if (disabled || running || (!text.trim() && images.length === 0)) return
     window.api.send(tabId, text, images).catch((err) => setError(String(err)))
@@ -102,11 +129,22 @@ export function Composer({ tabId, running, disabled, disabledReason }: Props): R
       )}
       {error && <div className="composer-error">{error}</div>}
       <div className="composer-row">
+        <button
+          className={`icon-btn snip ${capturing ? 'active' : ''}`}
+          title={capturing ? 'Select an area… (Esc cancels)' : 'Screenshot an area (Ctrl+Shift+S)'}
+          disabled={disabled}
+          onClick={() => void capture()}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
         <textarea
           ref={area}
           rows={1}
           value={text}
-          placeholder={disabled ? disabledReason : running ? 'Claude is working… Esc to stop' : 'Message Claude — Ctrl+V pastes screenshots'}
+          placeholder={disabled ? disabledReason : running ? 'Claude is working… Esc to stop' : 'Message Claude — Ctrl+V pastes images, Ctrl+Shift+S snips the screen'}
           disabled={disabled}
           onChange={(e) => setText(e.target.value)}
           onPaste={onPaste}

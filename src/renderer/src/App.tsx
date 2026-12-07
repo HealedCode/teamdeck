@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
-import type { ChatItem, ProjectInfo, ProxyStatus, SessionSummary, UpdateState } from '../../shared/types'
+import type {
+  ChatItem,
+  PermissionMode,
+  ProjectInfo,
+  ProxyStatus,
+  SessionSummary,
+  UpdateState
+} from '../../shared/types'
 import { ChatView } from './components/ChatView'
 import { Composer } from './components/Composer'
 import { QuotaPanel } from './components/QuotaPanel'
@@ -8,6 +15,20 @@ import { initialState, reducer } from './state'
 import { shortPath } from './util'
 
 const POLL_MS = 5000
+const MODE_KEY = 'teamdeck.permissionMode'
+
+const MODES: { value: PermissionMode; label: string; hint: string }[] = [
+  { value: 'default', label: 'Ask', hint: 'Ask before edits and commands' },
+  { value: 'acceptEdits', label: 'Accept edits', hint: 'Edit files freely, ask before commands' },
+  { value: 'auto', label: 'Auto', hint: 'Claude Code decides what is safe to run' },
+  { value: 'plan', label: 'Plan', hint: 'Read and plan only, no changes' },
+  { value: 'bypassPermissions', label: 'Bypass', hint: 'Never ask. Anything runs.' }
+]
+
+function loadDefaultMode(): PermissionMode {
+  const saved = localStorage.getItem(MODE_KEY) as PermissionMode | null
+  return MODES.some((m) => m.value === saved) ? saved! : 'acceptEdits'
+}
 
 function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(reducer, initialState)
@@ -45,7 +66,8 @@ function App(): React.JSX.Element {
     try {
       let items: ChatItem[] = []
       if (resume) items = await window.api.history(resume.sessionId, cwd)
-      const { tabId } = await window.api.startTab({ cwd, resumeSessionId: resume?.sessionId })
+      const mode = loadDefaultMode()
+      const { tabId } = await window.api.startTab({ cwd, resumeSessionId: resume?.sessionId, permissionMode: mode })
       dispatch({
         type: 'open',
         tab: {
@@ -57,7 +79,8 @@ function App(): React.JSX.Element {
           items,
           draft: '',
           status: 'idle',
-          permissions: []
+          permissions: [],
+          mode
         }
       })
     } catch (err) {
@@ -130,6 +153,23 @@ function App(): React.JSX.Element {
             <div className="chat-header">
               <span className="mono muted">{shortPath(active.cwd)}</span>
               {active.model && <span className="badge">{active.model}</span>}
+              <select
+                className={`mode-select ${active.mode === 'bypassPermissions' ? 'danger' : ''}`}
+                value={active.mode}
+                title={MODES.find((m) => m.value === active.mode)?.hint}
+                onChange={(e) => {
+                  const mode = e.target.value as PermissionMode
+                  localStorage.setItem(MODE_KEY, mode)
+                  dispatch({ type: 'mode', tabId: active.id, mode })
+                  window.api.setMode(active.id, mode).catch((err) => setBanner(String(err)))
+                }}
+              >
+                {MODES.map((m) => (
+                  <option key={m.value} value={m.value} title={m.hint}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
               <span className="badge accent">via teamclaude</span>
             </div>
             <ChatView tab={active} />

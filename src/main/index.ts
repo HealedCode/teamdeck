@@ -5,7 +5,15 @@ import { readdir } from 'fs/promises'
 import { existsSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import type { ImageAttachment, ProjectInfo, StartTabArgs, TabEvent } from '../shared/types'
+import type {
+  ImageAttachment,
+  PermissionDecision,
+  PermissionMode,
+  ProjectInfo,
+  StartTabArgs,
+  TabEvent
+} from '../shared/types'
+import { captureScreenshot } from './screenshot'
 import { DASHBOARD_URL, getProxyStatus } from './proxy'
 import { SessionManager, history, summaries } from './sessions'
 import { installUpdate, startUpdater } from './updater'
@@ -83,9 +91,11 @@ function registerIpc(): void {
   ipcMain.handle('tab:send', (_e, tabId: string, text: string, images: ImageAttachment[]) => sessions.send(tabId, text, images))
   ipcMain.handle('tab:interrupt', (_e, tabId: string) => sessions.interrupt(tabId))
   ipcMain.handle('tab:close', (_e, tabId: string) => sessions.close(tabId))
-  ipcMain.handle('tab:permission', (_e, tabId: string, requestId: string, allow: boolean) =>
-    sessions.respond(tabId, requestId, allow)
+  ipcMain.handle('tab:permission', (_e, tabId: string, requestId: string, decision: PermissionDecision) =>
+    sessions.respond(tabId, requestId, decision)
   )
+  ipcMain.handle('tab:mode', (_e, tabId: string, mode: PermissionMode) => sessions.setMode(tabId, mode))
+  ipcMain.handle('screenshot:capture', () => captureScreenshot())
 }
 
 app.whenReady().then(() => {
