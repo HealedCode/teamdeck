@@ -1,0 +1,94 @@
+import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { join } from 'path'
+import { homedir } from 'os'
+import { readdir } from 'fs/promises'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
+import type { ImageAttachment, ProjectInfo, StartTabArgs, TabEvent } from '../shared/types'
+import { DASHBOARD_URL, getProxyStatus } from './proxy'
+import { SessionManager, history, summaries } from './sessions'
+
+const PROJECTS_ROOT = process.env.CLAUDE_DECK_ROOT || join(homedir(), 'RiderProjects')
+
+let mainWindow: BrowserWindow | null = null
+
+const sessions = new SessionManager((tabId: string, event: TabEvent) => {
+  mainWindow?.webContents.send('tab:event', tabId, event)
+})
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 900,
+    minHeight: 600,
+    show: false,
+    title: 'Claude Deck',
+    backgroundColor: '#14161a',
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+
+  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('closed', () => (mainWindow = null))
+
+  mainWindow.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+async function listProjects(): Promise<ProjectInfo[]> {
+  const entries = await readdir(PROJECTS_ROOT, { withFileTypes: true }).catch(() => [])
+  const projects = entries
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+    .map((e) => ({ name: e.name, path: join(PROJECTS_ROOT, e.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return [{ name: 'RiderProjects', path: PROJECTS_ROOT }, ...projects, { name: '~ home', path: homedir() }]
+}
+
+function registerIpc(): void {
+  ipcMain.handle('proxy:status', () => getProxyStatus())
+  ipcMain.handle('proxy:dashboard', () => shell.openExternal(DASHBOARD_URL))
+  ipcMain.handle('projects:list', () => listProjects())
+  ipcMain.handle('sessions:list', (_e, dir: string) => summaries(dir))
+  ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string) => history(sessionId, dir))
+  ipcMain.handle('tab:start', async (_e, args: StartTabArgs) => {
+    // Never start Claude Code outside the pool: without the proxy it would bill elsewhere.
+    const status = await getProxyStatus()
+    if (!status.online) throw new Error(`teamclaude is not running (${status.error}). Start it with: teamclaude server`)
+    return { tabId: sessions.start(args) }
+  })
+  ipcMain.handle('tab:send', (_e, tabId: string, text: string, images: ImageAttachment[]) => sessions.send(tabId, text, images))
+  ipcMain.handle('tab:interrupt', (_e, tabId: string) => sessions.interrupt(tabId))
+  ipcMain.handle('tab:close', (_e, tabId: string) => sessions.close(tabId))
+  ipcMain.handle('tab:permission', (_e, tabId: string, requestId: string, allow: boolean) =>
+    sessions.respond(tabId, requestId, allow)
+  )
+}
+
+app.whenReady().then(() => {
+  electronApp.setAppUserModelId('dev.claude-deck')
+  app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
+  registerIpc()
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('before-quit', () => sessions.closeAll())
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

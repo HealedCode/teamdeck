@@ -1,0 +1,83 @@
+import type { ChatItem, ImageAttachment } from './types'
+
+let counter = 0
+export const uid = (): string => `i${Date.now().toString(36)}${(counter++).toString(36)}`
+
+const MAX_RESULT_CHARS = 20000
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function resultText(content: any): string {
+  let text: string
+  if (typeof content === 'string') text = content
+  else if (Array.isArray(content))
+    text = content
+      .map((b: any) => (b?.type === 'text' ? b.text : b?.type === 'image' ? '[image]' : ''))
+      .join('\n')
+  else text = content == null ? '' : JSON.stringify(content)
+  return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n… (truncated)` : text
+}
+
+/** Text Claude Code injects into user turns that the person did not type. */
+function isInjected(text: string): boolean {
+  const t = text.trimStart()
+  return (
+    t.startsWith('<system-reminder>') ||
+    t.startsWith('<local-command-') ||
+    t.startsWith('<command-') ||
+    t.startsWith('<task-notification>') ||
+    t.startsWith('<user-prompt-submit-hook>') ||
+    t.startsWith('Caveat: The messages below')
+  )
+}
+
+/**
+ * Turn one API message (role + content) into chat rows. A tool_result becomes a
+ * `tool` row carrying only the result; mergeItems folds it into its tool_use row.
+ */
+export function contentToItems(role: 'user' | 'assistant', content: any): ChatItem[] {
+  const blocks: any[] = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []
+  const out: ChatItem[] = []
+  if (role === 'assistant') {
+    for (const b of blocks) {
+      if (b.type === 'text' && b.text?.trim()) out.push({ kind: 'text', id: uid(), text: b.text })
+      else if (b.type === 'tool_use') out.push({ kind: 'tool', id: b.id, name: b.name, input: b.input })
+    }
+    return out
+  }
+  const texts: string[] = []
+  const images: ImageAttachment[] = []
+  for (const b of blocks) {
+    if (b.type === 'tool_result') {
+      out.push({ kind: 'tool', id: b.tool_use_id, name: '', input: undefined, result: resultText(b.content), isError: !!b.is_error })
+    } else if (b.type === 'text' && b.text && !isInjected(b.text)) {
+      texts.push(b.text)
+    } else if (b.type === 'image' && b.source?.type === 'base64') {
+      images.push({ mediaType: b.source.media_type, data: b.source.data })
+    }
+  }
+  if (texts.length || images.length) out.unshift({ kind: 'user', id: uid(), text: texts.join('\n'), images })
+  return out
+}
+
+/** Append rows, folding a result-only tool row into the tool_use row it answers. */
+export function mergeItems(existing: ChatItem[], incoming: ChatItem[]): ChatItem[] {
+  const next = existing.slice()
+  for (const item of incoming) {
+    if (item.kind === 'tool') {
+      const i = next.findIndex((x) => x.kind === 'tool' && x.id === item.id)
+      if (i >= 0) {
+        const prev = next[i] as Extract<ChatItem, { kind: 'tool' }>
+        next[i] = {
+          ...prev,
+          name: item.name || prev.name,
+          input: item.input ?? prev.input,
+          result: item.result ?? prev.result,
+          isError: item.isError ?? prev.isError
+        }
+        continue
+      }
+    }
+    next.push(item)
+  }
+  return next
+}
