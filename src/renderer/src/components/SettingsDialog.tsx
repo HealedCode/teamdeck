@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Select, Toggle } from './Select'
 import type { Catalog, Effort, MainSettings, PermissionMode } from '../../../shared/types'
 
 interface Props {
@@ -19,10 +20,10 @@ const EFFORTS: { value: Effort; label: string }[] = [
 ]
 
 const AGENT_MODELS = [
-  { value: '', label: 'Same as the chat' },
-  { value: 'sonnet', label: 'Sonnet: cheaper, good for searching and reading' },
-  { value: 'haiku', label: 'Haiku: cheapest and fastest' },
-  { value: 'opus', label: 'Opus' }
+  { value: '', label: 'Same as the chat', hint: undefined },
+  { value: 'sonnet', label: 'Sonnet', hint: 'Cheaper, good for searching and reading' },
+  { value: 'haiku', label: 'Haiku', hint: 'Cheapest and fastest' },
+  { value: 'opus', label: 'Opus', hint: undefined }
 ]
 
 /** Defaults for new chats, agents, notifications and the log. */
@@ -54,95 +55,81 @@ export function SettingsDialog({
         </div>
 
         <div className="dialog-section">New chats start with</div>
-        <label className="setting">
+        <div className="setting">
           <span>Model</span>
-          <select
+          <Select
             value={model}
             disabled={!settings}
-            onChange={(e) => onChange({ defaultModel: e.target.value })}
-          >
-            {(
-              catalog?.models ?? [{ value: 'default', displayName: 'Default', description: '' }]
-            ).map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.displayName}
-                {m.description ? ` · ${m.description.split(' · ')[0]}` : ''}
-              </option>
-            ))}
-            {catalog && !catalog.models.some((m) => m.value === model) && (
-              <option value={model}>{model}</option>
-            )}
-          </select>
-        </label>
-        <label className="setting">
+            onChange={(v) => onChange({ defaultModel: v })}
+            options={[
+              ...(
+                catalog?.models ?? [{ value: 'default', displayName: 'Default', description: '' }]
+              ).map((m) => ({
+                value: m.value,
+                label: m.displayName,
+                hint: m.description || undefined
+              })),
+              ...(catalog && !catalog.models.some((m) => m.value === model)
+                ? [{ value: model, label: model }]
+                : [])
+            ]}
+          />
+        </div>
+        <div className="setting">
           <span>Effort</span>
-          <select
+          <Select
             value={settings?.defaultEffort ?? ''}
             disabled={!settings}
-            onChange={(e) => onChange({ defaultEffort: e.target.value as Effort })}
-          >
-            {EFFORTS.map((e) => (
-              <option key={e.value || 'default'} value={e.value}>
-                {e.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="setting">
+            onChange={(v) => onChange({ defaultEffort: v as Effort })}
+            options={EFFORTS.map((e) => ({ value: e.value, label: e.label }))}
+          />
+        </div>
+        <div className="setting">
           <span>Permissions</span>
-          <select
+          {/* Bypass is chosen per chat only, never for every new chat. */}
+          <Select
             value={settings?.defaultMode ?? 'acceptEdits'}
             disabled={!settings}
-            onChange={(e) => onChange({ defaultMode: e.target.value as PermissionMode })}
-          >
-            {/* Bypass is chosen per chat only, never for every new chat. */}
-            {modes
+            onChange={(v) => onChange({ defaultMode: v as PermissionMode })}
+            options={modes
               .filter((m) => m.value !== 'bypassPermissions')
-              .map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}: {m.hint}
-                </option>
-              ))}
-          </select>
-        </label>
+              .map((m) => ({ value: m.value, label: m.label, hint: m.hint }))}
+          />
+        </div>
         <div className="setting-hint">
           The menus in a chat change only that chat. Bypass can be turned on per chat, never for all
           new chats.
         </div>
 
         <div className="dialog-section">Agents</div>
-        <label className="setting">
+        <div className="setting">
           <span>Model for agents</span>
-          <select
+          <Select
             value={settings?.agentModel ?? ''}
             disabled={!settings}
-            onChange={(e) => onChange({ agentModel: e.target.value })}
-          >
-            {AGENT_MODELS.map((m) => (
-              <option key={m.value || 'same'} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(v) => onChange({ agentModel: v })}
+            options={AGENT_MODELS.map((m) => ({ value: m.value, label: m.label, hint: m.hint }))}
+          />
+        </div>
         <div className="setting-hint">
           Agents often do most of the reading and searching, so a cheaper model saves your limits.
           Applies to chats you open or start after the change.
         </div>
 
         <div className="dialog-section">Look</div>
-        <label className="setting">
+        <div className="setting">
           <span>Theme</span>
-          <select
+          <Select
             value={settings?.theme ?? 'system'}
             disabled={!settings}
-            onChange={(e) => onChange({ theme: e.target.value as MainSettings['theme'] })}
-          >
-            <option value="system">Same as Windows</option>
-            <option value="dark">Dark</option>
-            <option value="light">Light</option>
-          </select>
-        </label>
+            onChange={(v) => onChange({ theme: v as MainSettings['theme'] })}
+            options={[
+              { value: 'system', label: 'Same as Windows' },
+              { value: 'dark', label: 'Dark' },
+              { value: 'light', label: 'Light' }
+            ]}
+          />
+        </div>
 
         <div className="dialog-section">Keyboard</div>
         <div className="shortcuts">
@@ -163,17 +150,17 @@ export function SettingsDialog({
         </div>
 
         <div className="dialog-section">Notifications</div>
-        <label className="setting toggle">
+        <div className="setting">
           <span>
             Notify when Claude finishes or needs your OK while TeamDeck is in the background
           </span>
-          <input
-            type="checkbox"
+          <Toggle
+            label="Notifications"
             checked={settings?.notifications ?? true}
             disabled={!settings}
-            onChange={(e) => onChange({ notifications: e.target.checked })}
+            onChange={(on) => onChange({ notifications: on })}
           />
-        </label>
+        </div>
 
         <div className="dialog-section">Troubleshooting</div>
         <div className="setting">

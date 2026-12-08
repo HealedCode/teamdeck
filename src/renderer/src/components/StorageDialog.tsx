@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ChatUsage, MainSettings } from '../../../shared/types'
 import { relativeTime } from '../util'
 import { JUNK_LABEL } from '../chatLabels'
+import { Select } from './Select'
 
 interface Props {
   settings: MainSettings | null
@@ -147,22 +148,18 @@ export function StorageDialog({
             ))}
           </div>
           {filter === 'old' && (
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              {AGES.map((d) => (
-                <option key={d} value={d}>
-                  {d} days
-                </option>
-              ))}
-            </select>
+            <Select
+              value={days}
+              onChange={setDays}
+              options={AGES.map((d) => ({ value: d, label: `${d} days` }))}
+            />
           )}
           {filter === 'big' && (
-            <select value={bigMb} onChange={(e) => setBigMb(Number(e.target.value))}>
-              {[10, 50, 100, 500].map((mb) => (
-                <option key={mb} value={mb}>
-                  {mb} MB
-                </option>
-              ))}
-            </select>
+            <Select
+              value={bigMb}
+              onChange={setBigMb}
+              options={[10, 50, 100, 500].map((mb) => ({ value: mb, label: `${mb} MB` }))}
+            />
           )}
         </div>
 
@@ -241,33 +238,27 @@ export function StorageDialog({
         <div className="dialog-section">Automatic</div>
         <label className="setting">
           <span>Archive chats untouched for</span>
-          <select
+          <Select
             value={settings?.autoArchiveDays ?? 0}
             disabled={!settings}
-            onChange={(e) => onSettings({ autoArchiveDays: Number(e.target.value) })}
-          >
-            <option value={0}>Off</option>
-            {[30, 60, 90].map((d) => (
-              <option key={d} value={d}>
-                {d} days
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onSettings({ autoArchiveDays: v })}
+            options={[
+              { value: 0, label: 'Off' },
+              ...[30, 60, 90].map((d) => ({ value: d, label: `${d} days` }))
+            ]}
+          />
         </label>
         <label className="setting">
           <span>Move chats untouched for this long to the recycle bin, once a day</span>
-          <select
+          <Select
             value={settings?.autoTrashDays ?? 0}
             disabled={!settings}
-            onChange={(e) => onSettings({ autoTrashDays: Number(e.target.value) })}
-          >
-            <option value={0}>Off</option>
-            {[90, 180, 365].map((d) => (
-              <option key={d} value={d}>
-                {d} days
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onSettings({ autoTrashDays: v })}
+            options={[
+              { value: 0, label: 'Off' },
+              ...[90, 180, 365].map((d) => ({ value: d, label: `${d} days` }))
+            ]}
+          />
         </label>
         <div className="setting-hint">
           Pinned chats are never archived or moved. Both run at start and then once a day.
@@ -283,21 +274,21 @@ export function StorageDialog({
                 ? 'not set (Claude Code default)'
                 : `${cleanup} days`}
           </span>
-          <select
-            value={cleanup ?? ''}
+          <Select
+            value={cleanup ?? 0}
             disabled={cleanup === undefined}
-            onChange={(e) => {
-              const value = e.target.value === '' ? null : Number(e.target.value)
+            onChange={(v) => {
+              const value = v === 0 ? null : v
               void window.api.setClaudeCleanup(value).then(() => setCleanup(value))
             }}
-          >
-            <option value="">Not set</option>
-            {[30, 90, 180, 365, 3650].map((d) => (
-              <option key={d} value={d}>
-                {d === 3650 ? '10 years' : `${d} days`}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: 0, label: 'Not set' },
+              ...[30, 90, 180, 365, 3650].map((d) => ({
+                value: d,
+                label: d === 3650 ? '10 years' : `${d} days`
+              }))
+            ]}
+          />
         </label>
         <div className="setting-hint">
           Claude Code can delete chats older than this when it starts, pinned in TeamDeck or not.

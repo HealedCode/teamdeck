@@ -499,7 +499,8 @@ code,
 .chat-inner {
   max-width: 860px;
   margin: 0 auto;
-  padding: 24px 24px 32px;
+  /* Room under the last message for the composer that floats over the chat. */
+  padding: 24px 24px calc(var(--dock-h, 110px) + 12px);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1221,11 +1222,30 @@ kbd {
 }
 
 /* Composer */
+.chat-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.composer-dock {
+  position: absolute;
+  left: 0;
+  right: 12px;
+  bottom: 0;
+  padding: 24px 0 18px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 26px);
+  pointer-events: none;
+}
+.composer-dock > * {
+  pointer-events: auto;
+}
 .composer {
   flex: none;
   max-width: 860px;
   width: calc(100% - 48px);
-  margin: 0 auto 18px;
+  margin: 0 auto;
   border: 1px solid var(--line-2);
   border-radius: 14px;
   background: var(--panel);
@@ -2417,8 +2437,10 @@ select:focus-visible,
 }
 .to-bottom {
   position: absolute;
-  right: 22px;
-  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  bottom: calc(var(--dock-h, 110px) + 4px);
   width: 34px;
   height: 34px;
   display: grid;
@@ -2802,6 +2824,139 @@ select:focus-visible,
 }
 .layout:not(.pool-closed) .tabs-pill.pool {
   display: none;
+}
+
+/* Dropdowns and switches in the app's own style */
+.select {
+  position: relative;
+  display: inline-block;
+}
+.setting .select {
+  width: 260px;
+}
+.select-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+.select-btn:hover:not(:disabled) {
+  border-color: var(--line-3);
+}
+.select-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.select-btn.danger {
+  color: var(--bad);
+  border-color: rgba(224, 108, 108, 0.5);
+}
+.select-value {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.select-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.12s ease;
+}
+.select.open .select-chevron {
+  transform: rotate(180deg);
+}
+.select-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+  z-index: 60;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px var(--shadow);
+}
+.select-menu.above {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.select-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+}
+.select-item.active {
+  background: var(--panel-2);
+}
+.select-item.danger {
+  color: var(--bad);
+}
+.select-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.select-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.select-check {
+  flex: none;
+  color: var(--accent);
+}
+.mode-menu .select-btn {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.storage-filters .select-btn,
+.storage-filters .select {
+  width: auto;
+}
+.toggle {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--line-2);
+  transition: background-color 0.15s ease;
+}
+.toggle.on {
+  background: var(--accent);
+}
+.toggle:disabled {
+  opacity: 0.5;
+}
+.toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+.toggle.on .toggle-knob {
+  transform: translateX(16px);
 }
 
 /* Narrow windows. Kept last so these rules win over the ones above. */

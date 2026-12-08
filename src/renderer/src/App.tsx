@@ -20,6 +20,7 @@ import { Welcome } from './components/Welcome'
 import { SettingsDialog } from './components/SettingsDialog'
 import { StorageDialog } from './components/StorageDialog'
 import { AgentIcon } from './components/Icons'
+import { Select } from './components/Select'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -135,6 +136,21 @@ function App(): React.JSX.Element {
       clearInterval(timer)
     }
   }, [])
+
+  // The composer's height, as a CSS variable: the chat keeps that much room at its bottom.
+  const chatArea = useRef<HTMLDivElement>(null)
+  const dock = useRef<HTMLDivElement>(null)
+  const activeId = state.activeTabId
+  useEffect(() => {
+    const area = chatArea.current
+    const el = dock.current
+    if (!area || !el) return
+    const observer = new ResizeObserver(() =>
+      area.style.setProperty('--dock-h', `${el.offsetHeight}px`)
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [activeId])
 
   const stateRef = useRef(state)
   useEffect(() => {
@@ -655,55 +671,66 @@ function App(): React.JSX.Element {
                   window.api.setEffort(active.id, effort).catch((err) => setBanner(String(err)))
                 }}
               />
-              <select
-                className={`mode-select ${active.mode === 'bypassPermissions' ? 'danger' : ''}`}
+              <Select
+                className="mode-menu"
                 value={active.mode}
-                title={MODES.find((m) => m.value === active.mode)?.hint}
-                onChange={(e) => {
-                  const mode = e.target.value as PermissionMode
+                menuWidth={300}
+                options={MODES.map((m) => ({
+                  value: m.value,
+                  label: m.label,
+                  hint: m.hint,
+                  danger: m.value === 'bypassPermissions'
+                }))}
+                onChange={(mode) => {
+                  if (
+                    mode === 'bypassPermissions' &&
+                    !window.confirm(
+                      'Bypass runs every tool without asking, including shell commands that change or delete files. Turn it on for this chat?'
+                    )
+                  )
+                    return
                   dispatch({ type: 'mode', tabId: active.id, mode })
                   window.api.setMode(active.id, mode).catch((err) => setBanner(String(err)))
                 }}
-              >
-                {MODES.map((m) => (
-                  <option key={m.value} value={m.value} title={m.hint}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <ErrorBoundary key={`boundary-${active.id}`} where="chat">
-              <ChatView
-                key={`chat-${active.id}`}
-                tab={active}
-                onFork={(uuid) => void forkChat(active, uuid)}
-                onMode={(mode) => dispatch({ type: 'mode', tabId: active.id, mode })}
-                onLoadEarlier={() => {
-                  const { id, sessionId, cwd } = active
-                  if (!sessionId) return
-                  void window.api
-                    .history(sessionId, cwd, true)
-                    .then((items) => dispatch({ type: 'replaceItems', tabId: id, items }))
-                }}
               />
-            </ErrorBoundary>
-            <Composer
-              key={active.id}
-              tabId={active.id}
-              sessionId={active.sessionId}
-              commands={catalog?.commands ?? []}
-              running={active.status === 'running'}
-              disabled={offline}
-              disabledReason="teamclaude is offline — start it with: teamclaude server"
-              stopped={active.status === 'closed' || active.status === 'error'}
-              draft={active.composer}
-              onDraft={(draft) => dispatch({ type: 'composer', tabId: active.id, draft })}
-              onCopyInstead={(draft) =>
-                void forkChat(active).then(
-                  (tabId) => tabId && dispatch({ type: 'composer', tabId, draft })
-                )
-              }
-            />
+            </div>
+            {/* The chat scrolls the full height; the composer floats over its bottom, as in Claude. */}
+            <div className="chat-area" ref={chatArea}>
+              <ErrorBoundary key={`boundary-${active.id}`} where="chat">
+                <ChatView
+                  key={`chat-${active.id}`}
+                  tab={active}
+                  onFork={(uuid) => void forkChat(active, uuid)}
+                  onMode={(mode) => dispatch({ type: 'mode', tabId: active.id, mode })}
+                  onLoadEarlier={() => {
+                    const { id, sessionId, cwd } = active
+                    if (!sessionId) return
+                    void window.api
+                      .history(sessionId, cwd, true)
+                      .then((items) => dispatch({ type: 'replaceItems', tabId: id, items }))
+                  }}
+                />
+              </ErrorBoundary>
+              <div className="composer-dock" ref={dock}>
+                <Composer
+                  key={active.id}
+                  tabId={active.id}
+                  sessionId={active.sessionId}
+                  commands={catalog?.commands ?? []}
+                  running={active.status === 'running'}
+                  disabled={offline}
+                  disabledReason="teamclaude is offline — start it with: teamclaude server"
+                  stopped={active.status === 'closed' || active.status === 'error'}
+                  draft={active.composer}
+                  onDraft={(draft) => dispatch({ type: 'composer', tabId: active.id, draft })}
+                  onCopyInstead={(draft) =>
+                    void forkChat(active).then(
+                      (tabId) => tabId && dispatch({ type: 'composer', tabId, draft })
+                    )
+                  }
+                />
+              </div>
+            </div>
           </>
         ) : (
           <Welcome
