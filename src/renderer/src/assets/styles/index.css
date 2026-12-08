@@ -1,0 +1,39 @@
+/* The app's styles, one file per area, loaded after main.css (theme variables, base, layout).
+   The order below is the original cascade order: many rules override earlier ones with the
+   same specificity, so do not reorder these imports, and keep narrow.css last. */
+@import './sidebar.css';
+@import './tabs.css';
+@import './chat.css';
+@import './activity.css';
+@import './chat-cards.css';
+@import './welcome.css';
+@import './composer.css';
+@import './buttons.css';
+@import './quota.css';
+@import './model-menu.css';
+@import './lightbox.css';
+@import './polish.css';
+@import './session-menu.css';
+@import './questions.css';
+@import './dialogs.css';
+@import './reliability.css';
+@import './sidebar-list.css';
+@import './storage.css';
+@import './chat-actions.css';
+@import './code.css';
+@import './tool-cards.css';
+@import './composer-status.css';
+@import './tab-pills.css';
+@import './pool.css';
+@import './controls.css';
+@import './ask-dialog.css';
+@import './plus-menu.css';
+@import './mcp.css';
+@import './project-setup.css';
+@import './memory.css';
+@import './header.css';
+@import './sidebar-resizer.css';
+@import './thinking.css';
+@import './settings-connection.css';
+@import './onboarding.css';
+@import './narrow.css';

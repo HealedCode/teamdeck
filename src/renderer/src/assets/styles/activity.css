@@ -1,0 +1,67 @@
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.activity-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+}
+.activity-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  text-align: left;
+}
+.activity-item:hover {
+  border-color: var(--line-2);
+}
+.activity-item.current {
+  border-color: rgba(217, 119, 87, 0.45);
+}
+.activity-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.activity-desc,
+.activity-now,
+.activity-tab {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.activity-now {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.activity-tab {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding-right: 52px;
+}
+.activity-item .agent-stop {
+  top: auto;
+  bottom: 7px;
+  right: 8px;
+}
+
+/* macOS: the window buttons sit at the top left, over the brand row. */
+.platform-darwin .brand {
+  padding-left: 84px;
+}
+.platform-darwin .quota-title {
+  padding-right: 16px;
+}

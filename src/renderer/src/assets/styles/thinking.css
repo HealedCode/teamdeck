@@ -1,0 +1,54 @@
+/* Thinking blocks (U22) */
+.think-row {
+  align-self: stretch;
+  font-size: 13px;
+  color: var(--muted);
+}
+.think-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.think-head:hover {
+  color: var(--text-2);
+}
+.think-head .chevron {
+  width: 10px;
+  flex: none;
+}
+.think-label {
+  flex: none;
+  font-weight: 600;
+}
+.think-first {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: italic;
+}
+.think-text {
+  margin: 4px 0 2px 18px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line-2);
+  white-space: pre-wrap;
+  line-height: 1.55;
+  font-style: italic;
+}
+
+/* "@" picker sections (U25) */
+.picker-section {
+  padding: 8px 12px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

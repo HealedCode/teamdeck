@@ -180,6 +180,14 @@ export const MemoryIcon = (p: IconProps): React.JSX.Element => (
   </Svg>
 )
 
+/** A window with a side panel: show or hide the projects sidebar. */
+export const SidebarIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+  </Svg>
+)
+
 export const FolderPlusIcon = (p: IconProps): React.JSX.Element => (
   <Svg {...p}>
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />

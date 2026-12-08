@@ -1,0 +1,66 @@
+/* Status line while Claude works */
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.status-line .thinking {
+  padding: 0;
+}
+.status-text {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.status-time {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+/* Round composer buttons: send, stop, queue */
+.round-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  align-self: flex-end;
+}
+.round-btn.send {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.round-btn.send:hover:not(:disabled) {
+  background: rgba(217, 119, 87, 0.24);
+}
+.round-btn.send:disabled {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.round-btn.stop {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.round-btn.stop:hover {
+  background: rgba(217, 119, 87, 0.24);
+}
+.round-btn.ghost {
+  border-color: var(--line-2);
+  color: var(--text-2);
+}
+.round-btn.ghost:hover {
+  border-color: var(--line-3);
+  color: var(--text);
+}

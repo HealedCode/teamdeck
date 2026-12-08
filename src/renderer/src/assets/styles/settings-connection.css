@@ -1,0 +1,35 @@
+/* Connection, projects folder, report (O1, O3, O5) */
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.setting-input {
+  width: 240px;
+}
+.setting-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  word-break: break-all;
+}
+.connection-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.connection-check.bad {
+  border-color: rgba(224, 108, 108, 0.35);
+  background: var(--bad-soft);
+}
+.connection-text {
+  flex: 1;
+  min-width: 200px;
+}

@@ -1,0 +1,142 @@
+.mode-select {
+  margin-left: auto;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.model-menu {
+  position: relative;
+  margin-left: auto;
+}
+.model-menu + .mode-select {
+  margin-left: 0;
+}
+.model-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 0;
+  padding: 3px 8px;
+}
+.model-caret {
+  margin-left: 4px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.model-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 360px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  z-index: 30;
+}
+
+.model-section {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+}
+
+.model-item {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.model-item:hover {
+  background: var(--panel-2);
+}
+.model-check {
+  width: 14px;
+  flex: none;
+  color: var(--accent);
+}
+.model-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.model-name {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13.5px;
+}
+.model-version {
+  color: var(--muted);
+  font-size: 12px;
+}
+.model-desc {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.model-custom {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.model-custom input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  outline: 0;
+}
+.model-custom .btn {
+  padding: 3px 10px;
+}
+
+.effort-row {
+  display: flex;
+  gap: 4px;
+  padding: 4px 10px;
+  flex-wrap: wrap;
+}
+.effort {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.effort:hover {
+  color: var(--text);
+}
+.effort.selected {
+  background: var(--accent-soft);
+  border-color: rgba(217, 119, 87, 0.6);
+  color: var(--text);
+}
+
+.model-foot {
+  margin-top: 6px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--line);
+}
+.mode-select.danger {
+  color: var(--bad);
+  border-color: rgba(224, 108, 108, 0.5);
+}

@@ -1,0 +1,90 @@
+/* Tabs: focus and the "waiting for you" mark */
+.tab:focus-visible {
+  outline: 2px solid var(--line-3);
+  outline-offset: -2px;
+}
+.tab-waiting {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: #1f1e1d;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Chat header: the chat's name, the project small */
+.chat-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.chat-title {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.chat-title:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.chat-title:disabled {
+  cursor: default;
+}
+.chat-title-input {
+  min-width: 200px;
+  flex: 1;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 1px solid var(--line-3);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.chat-project {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.header-menu {
+  position: relative;
+}
+.header-menu .icon-btn {
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+.header-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 220px;
+  padding: 5px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  z-index: 30;
+}
+.plus-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

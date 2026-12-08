@@ -1,0 +1,251 @@
+/* Chat */
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.chat {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+}
+
+.chat-inner {
+  max-width: 860px;
+  margin: 0 auto;
+  /* Room under the last message for the composer that floats over the chat. */
+  padding: 24px 24px calc(var(--dock-h, 110px) + 12px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.msg.user-turn {
+  align-self: flex-end;
+  max-width: 80%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.user-bubble {
+  max-width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 14px 14px 4px 14px;
+  padding: 10px 14px;
+}
+
+.msg-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* Several pictures: even square cards. One picture: a larger preview in its own shape. */
+.msg-images img {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  object-position: top left;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  display: block;
+}
+.msg-images.single img {
+  width: auto;
+  height: auto;
+  max-width: min(360px, 100%);
+  max-height: 240px;
+  object-fit: contain;
+}
+
+.markdown {
+  word-break: break-word;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown p,
+.markdown ul,
+.markdown ol {
+  margin: 0 0 10px;
+}
+.markdown code {
+  background: var(--panel-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.markdown pre {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  overflow-x: auto;
+}
+.markdown pre code {
+  background: none;
+  padding: 0;
+}
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 10px;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+}
+.markdown a {
+  color: var(--accent);
+}
+.streaming::after {
+  content: '▍';
+  color: var(--accent);
+  animation: pulse 1s steps(2) infinite;
+}
+
+.tool {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.tool.error {
+  border-color: rgba(224, 108, 108, 0.4);
+}
+
+.tool-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 12px;
+  text-align: left;
+}
+
+.tool-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+.tool-dot.running {
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.tool-dot.error {
+  background: var(--bad);
+}
+
+.tool-name {
+  font-weight: 600;
+  font-size: 13px;
+  flex: none;
+}
+
+.tool-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool.agent {
+  position: relative;
+}
+.agent-stop {
+  position: absolute;
+  top: 5px;
+  right: 34px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(224, 108, 108, 0.5);
+  color: var(--bad);
+  font-size: 11.5px;
+  background: var(--panel);
+}
+.agent-stop:hover {
+  background: var(--bad-soft);
+}
+.tool.agent:has(.agent-stop) .agent-stats {
+  margin-right: 56px;
+}
+
+.diff {
+  margin: 0 0 6px;
+  padding: 6px 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.diff-del,
+.diff-add {
+  padding: 0 10px;
+}
+.diff-del {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-text);
+}
+.diff-add {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-text);
+}
+.diff-more {
+  padding: 4px 10px 0;
+  color: var(--muted);
+}
+
+.msg.assistant {
+  position: relative;
+}
+.msg-action {
+  display: none;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+}
+.msg.assistant:hover .msg-action {
+  display: inline-block;
+}
+.msg-action:hover {
+  color: var(--text);
+}
+
+.fork-btn {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+}
+.fork-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fork-btn + .model-menu {
+  margin-left: 0;
+}

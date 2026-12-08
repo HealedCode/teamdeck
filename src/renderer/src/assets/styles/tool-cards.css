@@ -1,0 +1,90 @@
+/* Tool cards */
+.tool-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.tool-icon.running {
+  color: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.tool-icon.error {
+  color: var(--bad);
+}
+.tool-fact {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+.tool-fact.diffstat {
+  color: var(--ok);
+}
+.tool-fact.bad {
+  color: var(--bad);
+}
+.tool-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.12s ease;
+  transform: rotate(-90deg);
+}
+.tool-chevron.open {
+  transform: none;
+}
+.tool-output {
+  max-height: 360px;
+  overflow: auto;
+}
+.tool-output.bad {
+  color: var(--bad);
+}
+.tool-link {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--accent);
+  word-break: break-all;
+}
+.tool.run {
+  border-style: dashed;
+}
+.tool-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 8px 8px;
+}
+.diff-same {
+  color: var(--muted);
+  padding: 0 10px;
+}
+.diff-gap {
+  padding: 0 10px;
+  color: var(--muted);
+  text-align: center;
+}
+.load-earlier {
+  align-self: center;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 4px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+}
+.load-earlier:hover {
+  color: var(--text);
+}
+.permission-command {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

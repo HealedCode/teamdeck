@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ProxyStatus } from '../../../shared/types'
 import type { Action, TabState } from '../state'
 import { ActivityPanel } from './ActivityPanel'
+import { SidebarIcon } from './Icons'
 
 interface Props {
   tabs: TabState[]
@@ -65,18 +66,7 @@ export function TabBar({
       >
         {!sidebarOpen && (
           <button className="icon-btn tabs-btn" title="Show projects" onClick={onShowSidebar}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M9 4v16" />
-            </svg>
+            <SidebarIcon />
           </button>
         )}
         {tabs.map((t) => (

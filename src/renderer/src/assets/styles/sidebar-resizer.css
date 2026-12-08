@@ -1,0 +1,27 @@
+/* Sidebar resize handle (U3) */
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sidebar-w, 260px) - 3px);
+  width: 6px;
+  cursor: col-resize;
+  z-index: 6;
+}
+.sidebar-resizer:hover,
+body.resizing .sidebar-resizer {
+  background: var(--line-2);
+}
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Start screen: new chat in a recent project (U30) */
+.welcome-new {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 780px;
+}

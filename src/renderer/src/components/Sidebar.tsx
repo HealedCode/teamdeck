@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatHit, ChatListing, ProjectInfo, SessionSummary } from '../../../shared/types'
 import { SessionRow, type RowChange } from './SessionRow'
-import { CheckListIcon, FolderPlusIcon, MemoryIcon } from './Icons'
+import { CheckListIcon, FolderPlusIcon, MemoryIcon, SidebarIcon } from './Icons'
 import { confirmAsk } from '../dialogs'
 
 interface Props {
@@ -341,18 +341,7 @@ export function Sidebar(props: Props): React.JSX.Element {
           </svg>
         </button>
         <button className="icon-btn brand-btn next" title="Hide projects" onClick={onCollapse}>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          >
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="M9 4v16" />
-          </svg>
+          <SidebarIcon />
         </button>
       </div>
       <div className="search">

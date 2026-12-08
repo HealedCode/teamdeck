@@ -1,0 +1,25 @@
+/* Polish */
+button,
+.activity-item,
+.welcome-chat,
+.session,
+.project-row,
+.tab {
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+button:focus-visible,
+select:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid rgba(217, 119, 87, 0.6);
+  outline-offset: 1px;
+}
+.session.active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.session.active .session-time {
+  color: var(--text-2);
+}

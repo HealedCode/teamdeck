@@ -1,0 +1,232 @@
+/* Start screen */
+.welcome {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  padding: 56px 32px 40px;
+  background:
+    radial-gradient(600px 260px at 50% 0%, rgba(217, 119, 87, 0.1), transparent 70%), var(--bg);
+}
+
+.welcome-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  max-width: 560px;
+}
+.welcome-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(140deg, #e8906f, var(--accent) 55%, #b9583a);
+  box-shadow: 0 8px 28px rgba(217, 119, 87, 0.35);
+}
+.welcome-hero h1 {
+  margin: 4px 0 0;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+.welcome-hero p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.welcome-pool {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.welcome-pool.bad {
+  color: var(--bad);
+  border-color: rgba(224, 108, 108, 0.45);
+}
+
+.welcome-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 780px;
+}
+.welcome-step {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.welcome-step-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.welcome-step-n {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.welcome-step-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.welcome-step-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.welcome-recent {
+  width: 100%;
+  max-width: 780px;
+}
+.welcome-label {
+  margin: 0 0 8px 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+}
+.welcome-recent-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.welcome-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  text-align: left;
+}
+.welcome-chat:hover:not(:disabled) {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.welcome-chat-title,
+.welcome-chat-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.welcome-chat-title {
+  font-size: 13.5px;
+}
+.welcome-chat-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.welcome-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+kbd {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+
+@media (max-width: 1180px) {
+  .welcome-steps {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 520px;
+    gap: 8px;
+  }
+  .welcome-step {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    column-gap: 14px;
+    padding: 12px 14px;
+  }
+  .welcome-step-icon {
+    grid-row: span 2;
+    margin-bottom: 0;
+  }
+  .welcome-recent {
+    max-width: 520px;
+  }
+  .welcome-recent-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Empty new chat */
+.empty {
+  margin: auto;
+  padding: 64px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.empty-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.empty-path {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.empty-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}

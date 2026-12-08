@@ -1,0 +1,36 @@
+.icon-btn.snip {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+}
+.icon-btn.snip.active {
+  color: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.msg-images img {
+  cursor: zoom-in;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(8, 9, 11, 0.86);
+  display: grid;
+  place-items: center;
+  cursor: zoom-out;
+  padding: 32px;
+}
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}

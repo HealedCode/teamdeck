@@ -1,0 +1,250 @@
+.agent-head {
+  flex-wrap: nowrap;
+}
+.agent-type {
+  flex: none;
+  font-size: 11px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+}
+.agent-desc {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.agent-stats {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.agent-activity {
+  padding: 0 12px 8px 27px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-activity.live {
+  color: var(--text-2);
+}
+.agent-activity.error {
+  color: var(--bad);
+  white-space: pre-wrap;
+}
+.agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.agent-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.agent-step-name {
+  flex: none;
+  font-weight: 600;
+}
+.agent-step-summary {
+  min-width: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-step.text {
+  display: block;
+  padding: 2px 0 2px 15px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  font-style: italic;
+}
+.agents-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-body {
+  border-top: 1px solid var(--line);
+  padding: 8px 12px 12px;
+}
+.tool-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  margin: 6px 0 4px;
+}
+.tool-body pre,
+.permission pre {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.cmd-output {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 8px 12px 10px;
+  min-width: 0;
+}
+.cmd-output-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.cmd-output pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.chat-note {
+  align-self: center;
+  max-width: 90%;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 2px 8px;
+}
+/* Warnings: a left-aligned card, as wide as the answers, never a pill. */
+.chat-note.warning {
+  align-self: stretch;
+  max-width: none;
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  background: rgba(214, 160, 61, 0.07);
+  border: 1px solid rgba(214, 160, 61, 0.28);
+  border-radius: 10px;
+}
+.chat-note-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: rgba(214, 160, 61, 0.2);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 700;
+}
+.chat-note-body {
+  min-width: 0;
+}
+.chat-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-note-text.folded {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-note-more {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--warn);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.turn-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 0;
+}
+.turn-end.bad {
+  color: var(--bad);
+}
+.turn-end-text {
+  white-space: pre-wrap;
+}
+
+.thinking {
+  display: flex;
+  gap: 5px;
+  padding: 6px 0;
+}
+.thinking span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1s ease-in-out infinite;
+}
+.thinking span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.thinking span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.permission {
+  border: 1px solid rgba(214, 160, 61, 0.5);
+  background: rgba(214, 160, 61, 0.08);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.permission-text {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+.permission-text .mono {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.permission summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+.permission-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

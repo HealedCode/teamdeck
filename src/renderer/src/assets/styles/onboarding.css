@@ -1,0 +1,40 @@
+/* What's new (O9) and the first-run guide (O2) */
+.whats-new {
+  width: min(560px, calc(100vw - 48px));
+}
+.whats-new-body {
+  max-height: 50vh;
+  overflow-y: auto;
+  font-size: 13.5px;
+}
+.onboarding {
+  width: min(600px, calc(100vw - 48px));
+  padding: 18px 22px;
+}
+.onboarding h2 {
+  margin: 14px 0 8px;
+  font-size: 17px;
+}
+.onboarding-steps {
+  display: flex;
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.onboarding-step.on {
+  color: var(--text);
+  font-weight: 600;
+}
+.onboarding-step.done {
+  color: var(--ok);
+}
+.onboarding-folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.onboarding-folder code {
+  font-size: 12px;
+  word-break: break-all;
+}

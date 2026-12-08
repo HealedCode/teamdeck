@@ -1,0 +1,96 @@
+/* Chat row menu */
+.brand-btn.next {
+  margin-left: 0;
+}
+.session-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.session-row .session {
+  padding-right: 30px;
+}
+.session-more {
+  position: absolute;
+  right: 2px;
+  width: 24px;
+  height: 22px;
+  font-size: 14px;
+  visibility: hidden;
+}
+.session-row:hover .session-more,
+.session-row.menu-open .session-more {
+  visibility: visible;
+}
+.session-row:hover .session-time,
+.session-row.menu-open .session-time {
+  visibility: hidden;
+}
+.session-rename {
+  width: 100%;
+  margin: 1px 0;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: 0;
+}
+.session-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 25;
+  min-width: 200px;
+  max-width: 240px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.session-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-menu button:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.session-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.session-menu button.danger {
+  color: var(--bad);
+}
+.session-menu button.danger.confirm {
+  background: var(--bad-soft);
+}
+.session-menu-label {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+}
+.session-menu-note,
+.session-menu-error {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: normal;
+}
+.session-menu-error {
+  color: var(--bad);
+}

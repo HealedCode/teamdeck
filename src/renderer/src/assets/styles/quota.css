@@ -1,0 +1,96 @@
+/* Quota panel */
+.quota {
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  padding: 0 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.quota-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  flex: none;
+  /* Same height as the window-button strip; the buttons cover the right edge. */
+  height: 41px;
+  margin: 0 -16px;
+  padding: 0 150px 0 16px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.account.current {
+  border-color: rgba(217, 119, 87, 0.45);
+}
+
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.account-name {
+  flex: 1;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quota-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quota-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--ok);
+  border-radius: 999px;
+  transition: width 0.4s;
+}
+.bar-fill.warm {
+  background: var(--warn);
+}
+.bar-fill.hot {
+  background: var(--bad);
+}
+
+.notice.update {
+  background: var(--accent-soft);
+  border: 1px solid rgba(217, 119, 87, 0.4);
+}

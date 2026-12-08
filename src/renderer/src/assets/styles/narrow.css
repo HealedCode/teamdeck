@@ -1,0 +1,39 @@
+/* Narrow windows. Kept last so these rules win over the ones above. */
+@media (max-width: 1180px) {
+  .layout,
+  .layout.pool-closed {
+    grid-template-columns: min(var(--sidebar-w, 240px), 240px) minmax(0, 1fr);
+  }
+  .layout.no-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The sidebar keeps its narrow width here; no resizing. */
+  .sidebar-resizer {
+    display: none;
+  }
+  /* The window buttons now sit over the tab row. */
+  .tabs {
+    padding-right: 146px;
+  }
+  .layout .tabs-pill.pool,
+  .layout:not(.pool-closed) .tabs-pill.pool {
+    display: inline-flex;
+  }
+  .quota {
+    display: none;
+  }
+  .quota.floating {
+    display: flex;
+    position: fixed;
+    top: 41px;
+    right: 0;
+    bottom: 0;
+    width: 300px;
+    z-index: 20;
+    box-shadow: -12px 0 32px var(--shadow);
+  }
+  .quota.floating .quota-title {
+    margin-top: 0;
+    padding-right: 16px;
+  }
+}

@@ -1,0 +1,65 @@
+/* Plugins & MCP */
+.mcp-dialog .setting-hint {
+  margin: 0 0 12px;
+}
+.mcp-empty {
+  padding: 18px 0 6px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.mcp-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.mcp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.mcp-row + .mcp-row {
+  border-top: 1px solid var(--line);
+}
+.mcp-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.mcp-dot.connected {
+  background: #6fbf73;
+}
+.mcp-dot.pending {
+  background: #d9b45a;
+}
+.mcp-dot.failed,
+.mcp-dot.needs-auth {
+  background: #e07a6a;
+}
+.mcp-dot.disabled {
+  background: transparent;
+  border: 1px solid var(--line-3);
+}
+.mcp-main {
+  flex: 1;
+  min-width: 0;
+}
+.mcp-name {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mcp-error {
+  margin-top: 2px;
+  color: #e07a6a;
+  font-size: 12px;
+  word-break: break-word;
+}

@@ -15,7 +15,7 @@ import { PlanCard, QuestionCard } from './PermissionCards'
 import { ErrorBoundary } from './ErrorBoundary'
 import { CopyButton, MarkdownText } from './Markdown'
 import { EditDiff, ToolCard, ToolRun } from './ToolCards'
-import { ArrowDownIcon, ForkIcon } from './Icons'
+import { ArrowDownIcon, ChatIcon, ForkIcon } from './Icons'
 
 /** Scroll position per tab while it is in the background; null = follow the bottom. */
 const scrollMemory = new Map<string, number | null>()
@@ -409,18 +409,7 @@ export function ChatView({
           {tab.items.length === 0 && !tab.draft && (
             <div className="empty">
               <div className="empty-icon">
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-                </svg>
+                <ChatIcon size={22} />
               </div>
               <div className="empty-title">New chat</div>
               <div className="empty-path">{tab.cwd}</div>

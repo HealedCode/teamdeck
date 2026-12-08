@@ -1,0 +1,33 @@
+/* Reliability */
+.render-failed {
+  padding: 8px 12px;
+  border: 1px dashed rgba(224, 108, 108, 0.5);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.composer-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 4px 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(214, 160, 61, 0.5);
+  border-radius: 10px;
+  background: rgba(214, 160, 61, 0.08);
+  font-size: 13px;
+}
+.composer-warning-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -1,0 +1,25 @@
+/* The pool panel closes at any width; closed, the tab row shows a pill and the window buttons sit over it. */
+.quota-close {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+.quota-title {
+  padding-right: 150px;
+}
+.layout.pool-closed {
+  grid-template-columns: var(--sidebar-w, 260px) minmax(0, 1fr);
+}
+.layout.pool-closed.no-sidebar {
+  grid-template-columns: minmax(0, 1fr);
+}
+.layout.pool-closed .quota {
+  display: none;
+}
+.layout.pool-closed .tabs {
+  padding-right: 146px;
+}
+.layout:not(.pool-closed) .tabs-pill.pool {
+  display: none;
+}

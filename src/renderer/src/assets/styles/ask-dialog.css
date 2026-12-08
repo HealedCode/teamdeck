@@ -1,0 +1,27 @@
+/* Dragging chats onto projects and groups */
+.session-row[draggable='true'] {
+  cursor: grab;
+}
+
+/* In-app dialogs (instead of the system ones) */
+.ask-dialog {
+  width: min(440px, calc(100vw - 48px));
+  padding: 20px 22px 18px;
+}
+.ask-dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.ask-dialog-message {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.ask-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
