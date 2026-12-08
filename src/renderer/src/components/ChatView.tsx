@@ -60,6 +60,22 @@ interface RowProps {
 
 /** One row. Memoized: while Claude streams, only the draft below re-renders, not the whole chat. */
 
+/** The model's thinking: one folded line, the text on click (U22). */
+function ThinkingRow({ text }: { text: string }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const first = text.trim().split('\n')[0].slice(0, 120)
+  return (
+    <div className={`thinking ${open ? 'open' : ''}`}>
+      <button className="thinking-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="chevron">{open ? '▾' : '▸'}</span>
+        <span className="thinking-label">Thinking</span>
+        {!open && <span className="thinking-first">{first}</span>}
+      </button>
+      {open && <div className="thinking-text">{text}</div>}
+    </div>
+  )
+}
+
 /** A warning from Claude Code: a calm card, long ones folded to a few lines. */
 function WarningNote({ text }: { text: string }): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -124,6 +140,8 @@ const Row = memo(function Row({
           )}
         </div>
       )
+    case 'thinking':
+      return <ThinkingRow text={item.text} />
     case 'text':
       return (
         <div className="msg assistant markdown">
@@ -409,8 +427,8 @@ export function ChatView({
               <div className="empty-hints">
                 <span>Ask about the code, or say what to build or fix</span>
                 <span>
-                  <kbd>@</kbd> attach another chat · <kbd>/</kbd> commands · <kbd>Ctrl V</kbd> paste
-                  a screenshot
+                  <kbd>@</kbd> a file or another chat · <kbd>/</kbd> commands · <kbd>Ctrl V</kbd>{' '}
+                  paste a screenshot
                 </span>
               </div>
             </div>

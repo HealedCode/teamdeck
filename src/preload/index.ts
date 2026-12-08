@@ -47,6 +47,7 @@ const api: DeckApi = {
   setClaudeCleanup: (days) => ipcRenderer.invoke('claude:cleanup:set', days),
   showFolder: (path) => ipcRenderer.invoke('folder:show', path),
   setWindowTheme: (theme) => ipcRenderer.send('window:theme', theme),
+  zoom: (step) => ipcRenderer.send('window:zoom', step),
   onAsk: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, q: AppQuestion): void => listener(q)
     ipcRenderer.on('app:ask', handler)
@@ -83,6 +84,7 @@ const api: DeckApi = {
   mcpStatus: (tabId) => ipcRenderer.invoke('mcp:status', tabId),
   mcpToggle: (tabId, name, enabled) => ipcRenderer.invoke('mcp:toggle', tabId, name, enabled),
   mcpReconnect: (tabId, name) => ipcRenderer.invoke('mcp:reconnect', tabId, name),
+  findFiles: (dir, query) => ipcRenderer.invoke('files:find', dir, query),
   memoryPlaces: () => ipcRenderer.invoke('memory:places'),
   memoryNotes: (key) => ipcRenderer.invoke('memory:notes', key),
   memorySave: (key, file, text, openedAt) =>

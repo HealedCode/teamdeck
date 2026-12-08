@@ -13,6 +13,8 @@ import { QueueIcon, SendIcon, StopIcon } from './Icons'
 
 interface Props {
   tabId: string
+  /** Project folder, for "@" file suggestions. */
+  cwd: string
   /** Session of this tab, kept out of the @ picker. */
   sessionId: string | null
   /** Slash commands Claude Code offers, for the "/" hints. */
@@ -41,6 +43,7 @@ export interface ComposerDraft {
 
 export function Composer({
   tabId,
+  cwd,
   sessionId,
   commands,
   running,
@@ -250,6 +253,20 @@ export function Composer({
     focusAt(at >= 0 ? at : text.length)
   }
 
+  /** A picked file goes into the text as @path, where the "@" was typed. */
+  const pickFile = (path: string): void => {
+    const mention = /\s/.test(path) ? `@"${path}" ` : `@${path} `
+    const at = picker?.at ?? -1
+    setPicker(null)
+    if (at >= 0) {
+      setText((t) => `${t.slice(0, at)}${mention}${t.slice(at)}`)
+      focusAt(at + mention.length)
+    } else {
+      setText((t) => `${t}${t && !t.endsWith(' ') ? ' ' : ''}${mention}`)
+      focusAt(text.length + mention.length + 1)
+    }
+  }
+
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if (cmdMatches.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -308,7 +325,15 @@ export function Composer({
           ))}
         </div>
       )}
-      {picker && <ChatPicker excludeSessionId={sessionId} onPick={pick} onClose={closePicker} />}
+      {picker && (
+        <ChatPicker
+          excludeSessionId={sessionId}
+          cwd={cwd}
+          onPick={pick}
+          onPickFile={pickFile}
+          onClose={closePicker}
+        />
+      )}
       {refs.length > 0 && (
         <div className="refs">
           {refs.map((r) => (
@@ -398,10 +423,10 @@ export function Composer({
             disabled
               ? disabledReason
               : running
-                ? 'Claude is working · Enter sends now, the clock queues for after, Esc stops'
+                ? 'Claude is working…'
                 : stopped
-                  ? 'The session stopped — your next message starts it again'
-                  : 'Message Claude  ·  / commands  ·  @ another chat  ·  Ctrl+V image'
+                  ? 'Your next message starts the chat again'
+                  : 'Message Claude'
           }
           disabled={disabled}
           onChange={onChange}
@@ -438,6 +463,25 @@ export function Composer({
           </button>
         )}
       </div>
+      {/* Keys under the field, so the placeholder stays short in a narrow window (U24). */}
+      {!disabled && (
+        <div className="composer-hints">
+          {running ? (
+            <>
+              <span>Enter sends now</span>
+              <span>clock queues for after</span>
+              <span>Esc stops</span>
+            </>
+          ) : (
+            <>
+              <span>/ commands</span>
+              <span>@ chats and files</span>
+              <span>Ctrl+V image</span>
+              <span>Shift+Enter new line</span>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

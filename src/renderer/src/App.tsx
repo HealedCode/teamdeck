@@ -23,6 +23,8 @@ import { AgentIcon } from './components/Icons'
 import { Select } from './components/Select'
 import { DialogHost } from './components/Dialog'
 import { McpDialog } from './components/McpDialog'
+import { ChatTitle } from './components/ChatTitle'
+import { HeaderMenu } from './components/HeaderMenu'
 import { MemoryDialog } from './components/MemoryDialog'
 import { ProjectSetupDialog } from './components/ProjectSetupDialog'
 import { ask, confirmAsk } from './dialogs'
@@ -30,7 +32,6 @@ import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
 import type { ComposerDraft } from './components/Composer'
-import { shortPath } from './util'
 
 const POLL_MS = 5000
 /** Where older versions kept chat defaults; read once and handed to the main process. */
@@ -108,6 +109,16 @@ function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [storageOpen, setStorageOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
+  /** Live width while dragging; the saved one otherwise. */
+  const [dragWidth, setSidebarWidth] = useState<number | null>(null)
+  const sidebarWidth = dragWidth ?? settings?.sidebarWidth ?? 260
+  const tabsBar = useRef<HTMLDivElement>(null)
+  // The active tab stays in view when many tabs overflow the bar.
+  useEffect(() => {
+    tabsBar.current
+      ?.querySelector<HTMLElement>(`[data-tab="${state.activeTabId}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [state.activeTabId])
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [setupFor, setSetupFor] = useState<{ dir: string; name: string } | null>(null)
   /** A line about something done on its own, e.g. auto-archive. */
@@ -422,6 +433,24 @@ function App(): React.JSX.Element {
   // Tab shortcuts (U4): Ctrl+T new chat in this project, Ctrl+W close, Ctrl+Tab cycle, Ctrl+1…9.
   const shortcut = (e: KeyboardEvent): boolean => {
     if (!e.ctrlKey || e.altKey) return false
+    // Zoom (U7): Ctrl +, Ctrl −, Ctrl 0.
+    if (
+      e.code === 'Equal' ||
+      e.code === 'NumpadAdd' ||
+      e.code === 'Minus' ||
+      e.code === 'NumpadSubtract' ||
+      e.code === 'Digit0' ||
+      e.code === 'Numpad0'
+    ) {
+      window.api.zoom(
+        e.code === 'Digit0' || e.code === 'Numpad0'
+          ? 'reset'
+          : e.code === 'Equal' || e.code === 'NumpadAdd'
+            ? 'in'
+            : 'out'
+      )
+      return true
+    }
     const tabs = state.tabs
     const at = tabs.findIndex((t) => t.id === state.activeTabId)
     if (e.code === 'KeyT' && !e.shiftKey) {
@@ -517,7 +546,37 @@ function App(): React.JSX.Element {
   return (
     <div
       className={`layout ${sidebarOpen ? '' : 'no-sidebar'} ${settings && !settings.poolPanelOpen ? 'pool-closed' : ''}`}
+      style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}
     >
+      {sidebarOpen && (
+        <div
+          className="sidebar-resizer"
+          title="Drag to resize"
+          onPointerDown={(e) => {
+            e.preventDefault()
+            const startX = e.clientX
+            const startW = sidebarWidth
+            let last = startW
+            const move = (ev: PointerEvent): void => {
+              last = Math.min(480, Math.max(220, startW + ev.clientX - startX))
+              setSidebarWidth(last)
+            }
+            const up = (): void => {
+              window.removeEventListener('pointermove', move)
+              window.removeEventListener('pointerup', up)
+              document.body.classList.remove('resizing')
+              saveSettings({ sidebarWidth: last })
+            }
+            document.body.classList.add('resizing')
+            window.addEventListener('pointermove', move)
+            window.addEventListener('pointerup', up)
+          }}
+          onDoubleClick={() => {
+            setSidebarWidth(260)
+            saveSettings({ sidebarWidth: 260 })
+          }}
+        />
+      )}
       {sidebarOpen && (
         <Sidebar
           onNewChat={onNewChat}
@@ -542,7 +601,14 @@ function App(): React.JSX.Element {
         />
       )}
       <main className="main">
-        <div className="tabs">
+        <div
+          className="tabs"
+          ref={tabsBar}
+          role="tablist"
+          onWheel={(e) => {
+            if (e.deltaY && tabsBar.current) tabsBar.current.scrollLeft += e.deltaY
+          }}
+        >
           {!sidebarOpen && (
             <button className="icon-btn tabs-btn" title="Show projects" onClick={toggleSidebar}>
               <svg
@@ -562,15 +628,35 @@ function App(): React.JSX.Element {
           {state.tabs.map((t) => (
             <div
               key={t.id}
+              role="tab"
+              tabIndex={0}
+              aria-selected={t.id === state.activeTabId}
+              data-tab={t.id}
               className={`tab ${t.id === state.activeTabId ? 'active' : ''}`}
               onClick={() => dispatch({ type: 'activate', tabId: t.id })}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  dispatch({ type: 'activate', tabId: t.id })
+                }
+                if (e.key === 'Delete') closeTab(t.id)
+              }}
               onAuxClick={(e) => e.button === 1 && closeTab(t.id)}
-              title={`${t.title}\n${t.cwd}`}
+              title={`${t.title}\n${t.cwd}${t.permissions.length ? '\nWaiting for your answer' : ''}`}
             >
-              <span className={`status-dot ${t.permissions.length ? 'waiting' : t.status}`} />
+              {t.permissions.length ? (
+                <span className="tab-waiting" aria-label="Waiting for your answer">
+                  !
+                </span>
+              ) : (
+                <span className={`status-dot ${t.status}`} />
+              )}
               <span className="tab-title">{t.title}</span>
               <button
                 className="tab-close"
+                title="Close (Ctrl+W)"
+                tabIndex={-1}
                 onClick={(e) => {
                   e.stopPropagation()
                   closeTab(t.id)
@@ -650,7 +736,21 @@ function App(): React.JSX.Element {
         {active ? (
           <>
             <div className="chat-header">
-              <span className="mono muted">{shortPath(active.cwd)}</span>
+              <ChatTitle
+                title={active.title}
+                project={active.cwd.split(/[\\/]/).filter(Boolean).pop() ?? active.cwd}
+                canRename={!!active.sessionId}
+                onRename={async (title) => {
+                  if (!active.sessionId) return
+                  try {
+                    await window.api.renameChat(active.sessionId, active.cwd, title)
+                    dispatch({ type: 'rename', tabId: active.id, title })
+                    setRefreshKey((k) => k + 1)
+                  } catch (err) {
+                    setBanner(String(err))
+                  }
+                }}
+              />
               {active.context && (
                 <span
                   className={`badge context-badge ${active.context.percentage >= 80 ? 'warn' : ''}`}
@@ -670,7 +770,7 @@ function App(): React.JSX.Element {
               )}
               {(() => {
                 const busy = Object.values(active.agents).filter(
-                  (a) => a.status === 'running'
+                  (a) => a.status === 'running' && a.kind !== 'shell'
                 ).length
                 return busy > 0 ? (
                   <span
@@ -682,32 +782,6 @@ function App(): React.JSX.Element {
                   </span>
                 ) : null
               })()}
-              <button
-                className="icon-btn fork-btn"
-                title={
-                  active.sessionId
-                    ? 'Fork: copy this chat into a new tab and continue there'
-                    : 'Send a message first'
-                }
-                disabled={!active.sessionId}
-                onClick={() => void forkChat(active)}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="6" cy="5" r="2" />
-                  <circle cx="6" cy="19" r="2" />
-                  <circle cx="18" cy="8" r="2" />
-                  <path d="M6 7v10M18 10c0 4-6 3-11 7" />
-                </svg>
-              </button>
               <ModelMenu
                 catalog={catalog}
                 model={active.modelChoice}
@@ -746,6 +820,31 @@ function App(): React.JSX.Element {
                   ).then((yes) => yes && apply())
                 }}
               />
+              <HeaderMenu
+                actions={[
+                  {
+                    label: 'Fork into a new tab',
+                    hint: active.sessionId
+                      ? 'Copy this chat and continue in a new tab'
+                      : 'Send a message first',
+                    disabled: !active.sessionId,
+                    run: () => void forkChat(active)
+                  },
+                  {
+                    label: 'Project setup',
+                    run: () =>
+                      setSetupFor({
+                        dir: active.cwd,
+                        name: active.cwd.split(/[\\/]/).filter(Boolean).pop() ?? active.cwd
+                      })
+                  },
+                  { label: 'Plugins & MCP', run: () => setMcpOpen(true) },
+                  {
+                    label: 'Open project folder',
+                    run: () => void window.api.showFolder(active.cwd)
+                  }
+                ]}
+              />
             </div>
             {/* The chat scrolls the full height; the composer floats over its bottom, as in Claude. */}
             <div className="chat-area" ref={chatArea}>
@@ -768,6 +867,7 @@ function App(): React.JSX.Element {
                 <Composer
                   key={active.id}
                   tabId={active.id}
+                  cwd={active.cwd}
                   sessionId={active.sessionId}
                   commands={catalog?.commands ?? []}
                   running={active.status === 'running'}
@@ -795,6 +895,7 @@ function App(): React.JSX.Element {
         ) : (
           <Welcome
             proxy={proxy}
+            onNewChat={onNewChat}
             onOpenChat={(c) =>
               c.cwd &&
               onOpenSession(

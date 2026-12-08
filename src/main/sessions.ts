@@ -9,7 +9,8 @@ import type {
   SDKMessage,
   SDKUserMessage,
   PermissionResult,
-  PermissionUpdate
+  PermissionUpdate,
+  HookJSONOutput
 } from '@anthropic-ai/claude-agent-sdk'
 import { contentToItems, mergeItems, stripAnsi, toolSummary, uid } from '../shared/items'
 import type {
@@ -35,6 +36,7 @@ import { proxiedEnv } from './proxy'
 import { CHAT_TOOL_NAMES, attachedChatBlock, chatToolsServer } from './chats'
 import { refreshCatalog } from './catalog'
 import { getSettings } from './settings'
+import { log } from './log'
 import { findChatFile } from './chatFiles'
 import { stat } from 'fs/promises'
 
@@ -146,6 +148,13 @@ class Tab {
         // Lets the person switch a running tab to "bypass" from the mode menu; the tab still
         // starts in whatever mode they picked.
         allowDangerouslySkipPermissions: true,
+        // F7: before a subagent starts, ask when the person wants that, or when this chat
+        // already runs as many agents as allowed.
+        hooks: {
+          PreToolUse: [
+            { matcher: 'Agent|Task', hooks: [(_input, toolUseId) => this.agentGate(toolUseId)] }
+          ]
+        },
         canUseTool: (toolName, input, { signal, suggestions }) =>
           this.askPermission(toolName, input, signal, suggestions)
       }
@@ -171,6 +180,8 @@ class Tab {
     refs: ChatRef[],
     delivery?: Delivery
   ): Promise<void> {
+    if (this.sleepTimer) clearTimeout(this.sleepTimer)
+    this.sleepTimer = null
     this.lastCommand = /^\/\S+/.exec(text.trim())?.[0] ?? null
     this.emit(this.id, {
       type: 'items',
@@ -302,6 +313,24 @@ class Tab {
     })
   }
 
+  private sleepTimer: ReturnType<typeof setTimeout> | null = null
+  /** The process was let go on purpose; the tab is idle, not stopped. */
+  private asleep = false
+
+  private scheduleSleep(): void {
+    if (this.sleepTimer) clearTimeout(this.sleepTimer)
+    const minutes = getSettings().idleSleepMinutes
+    if (!minutes) return
+    this.sleepTimer = setTimeout(() => {
+      this.sleepTimer = null
+      // Not while something still runs or waits for the person.
+      if (!this.q || this.running.size || this.pending.size || this.queue.length) return
+      log('info', 'tab', `${this.id} idle for ${minutes} min: letting its Claude Code process go`)
+      this.asleep = true
+      this.q.close()
+    }, minutes * 60_000)
+  }
+
   private async pump(q: Query): Promise<void> {
     try {
       for await (const m of q) this.handle(m)
@@ -325,6 +354,10 @@ class Tab {
         this.wake?.()
       }
     }
+    if (this.asleep) {
+      this.asleep = false
+      return
+    }
     if (!this.closed) this.emit(this.id, { type: 'status', status: 'closed' })
   }
 
@@ -338,8 +371,33 @@ class Tab {
   /** Task id → agent card id; task_updated carries only the task id. */
   private taskAgent = new Map<string, string>()
 
+  /** Agents and background commands still running, by card id. */
+  private running = new Set<string>()
+
   private agent(toolUseId: string, patch: AgentPatch): void {
+    if (patch.status === 'running') this.running.add(toolUseId)
+    else if (patch.status) this.running.delete(toolUseId)
     this.emit(this.id, { type: 'agent', toolUseId, patch })
+  }
+
+  private async agentGate(toolUseId: string | undefined): Promise<HookJSONOutput> {
+    const { askBeforeAgents, agentLimit } = getSettings()
+    const others = [...this.running].filter(
+      (id) => id !== toolUseId && !id.startsWith('task:')
+    ).length
+    const reason = askBeforeAgents
+      ? 'TeamDeck asks before each subagent (Settings).'
+      : agentLimit > 0 && others >= agentLimit
+        ? `This chat already runs ${others} agents; the limit in Settings is ${agentLimit}.`
+        : null
+    if (!reason) return {}
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'ask',
+        permissionDecisionReason: reason
+      }
+    }
   }
 
   private noteAgentCalls(content: any): void {
@@ -391,9 +449,31 @@ class Tab {
   }
 
   private agentTask(msg: any): void {
-    const id: string | undefined = msg.tool_use_id ?? this.taskAgent.get(msg.task_id)
-    // Only top-level agent cards; background shell tasks and nested agents have none.
-    if (!id || this.agentRoot.get(id) !== id) return
+    let id: string | undefined = msg.tool_use_id ?? this.taskAgent.get(msg.task_id)
+    // A top-level task that is not an agent: a shell command left running in the background.
+    const shell =
+      !!msg.task_id &&
+      !msg.parent_task_id &&
+      !msg.spawn_depth &&
+      !msg.subagent_type &&
+      (!id || !this.agentRoot.has(id)) &&
+      (this.taskAgent.get(msg.task_id)?.startsWith('task:') || msg.subtype === 'task_started')
+    if (shell) {
+      id = this.taskAgent.get(msg.task_id) ?? `task:${msg.task_id}`
+      if (msg.subtype === 'task_started') {
+        this.taskAgent.set(msg.task_id, id)
+        this.agent(id, {
+          kind: 'shell',
+          status: 'running',
+          description: String(msg.description ?? 'Background command'),
+          agentType: 'background',
+          activity: null
+        })
+        return
+      }
+    }
+    // Otherwise only top-level agent cards; nested agents have none.
+    if (!id || (!shell && this.agentRoot.get(id) !== id)) return
     if (msg.task_id) this.taskAgent.set(msg.task_id, id)
     this.tracked.add(id)
     const usage = msg.usage
@@ -615,6 +695,7 @@ class Tab {
         this.emit(this.id, { type: 'status', status: 'idle' })
         this.emit(this.id, { type: 'activity', text: null })
         void this.reportContext()
+        this.scheduleSleep()
         return
       }
     }

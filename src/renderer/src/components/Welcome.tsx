@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { ChatListing, ProxyStatus } from '../../../shared/types'
+import type { ChatListing, ProjectInfo, ProxyStatus } from '../../../shared/types'
 import { relativeTime } from '../util'
 
 interface Props {
   proxy: ProxyStatus | null
   onOpenChat: (chat: ChatListing) => void
+  onNewChat: (project: ProjectInfo) => void
 }
 
 const STEPS = [
@@ -27,21 +28,31 @@ const STEPS = [
 
 const KEYS: [string, string][] = [
   ['Ctrl K', 'search all chats'],
-  ['@', 'attach another chat'],
+  ['@', 'a file or another chat'],
   ['/', 'Claude Code commands'],
   ['Ctrl Shift S', 'snip the screen']
 ]
 
 /** Start screen: what TeamDeck is, how to begin, and the chats you were last in. */
-export function Welcome({ proxy, onOpenChat }: Props): React.JSX.Element {
+export function Welcome({ proxy, onOpenChat, onNewChat }: Props): React.JSX.Element {
   const [recent, setRecent] = useState<ChatListing[] | null>(null)
+  const [projects, setProjects] = useState<ProjectInfo[]>([])
 
   useEffect(() => {
     window.api
       .listAllChats()
-      .then((list) => setRecent(list.slice(0, 6)))
+      .then((list) => setRecent(list.slice(0, 12)))
       .catch(() => setRecent([]))
+    window.api
+      .listProjects()
+      .then((list) =>
+        setProjects([...list].sort((a, b) => b.lastActive - a.lastActive).slice(0, 4))
+      )
+      .catch(() => setProjects([]))
   }, [])
+
+  // The how-to cards are for a first run; someone with chats sees their chats (U30).
+  const firstRun = recent !== null && recent.length < 3
 
   const accounts = proxy?.online ? proxy.accounts.filter((a) => !a.disabled).length : 0
 
@@ -64,29 +75,41 @@ export function Welcome({ proxy, onOpenChat }: Props): React.JSX.Element {
         </span>
       </div>
 
-      <div className="welcome-steps">
-        {STEPS.map((s, i) => (
-          <div key={s.title} className="welcome-step">
-            <div className="welcome-step-icon">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                {s.icon}
-              </svg>
-              <span className="welcome-step-n">{i + 1}</span>
+      {projects.length > 0 && (
+        <div className="welcome-new">
+          {projects.map((p) => (
+            <button key={p.path} className="btn" title={p.path} onClick={() => onNewChat(p)}>
+              + New chat in {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {firstRun && (
+        <div className="welcome-steps">
+          {STEPS.map((s, i) => (
+            <div key={s.title} className="welcome-step">
+              <div className="welcome-step-icon">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  {s.icon}
+                </svg>
+                <span className="welcome-step-n">{i + 1}</span>
+              </div>
+              <div className="welcome-step-title">{s.title}</div>
+              <div className="welcome-step-text">{s.text}</div>
             </div>
-            <div className="welcome-step-title">{s.title}</div>
-            <div className="welcome-step-text">{s.text}</div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {recent && recent.length > 0 && (
         <div className="welcome-recent">

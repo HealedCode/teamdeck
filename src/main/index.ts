@@ -31,6 +31,7 @@ import {
 import { markFork, setArchived, setPinned } from './chatMeta'
 import { forgetPaths } from './chatStats'
 import { projectSetup } from './projectSetup'
+import { findFiles } from './projectFiles'
 import {
   addNote,
   deleteNote,
@@ -53,6 +54,8 @@ import { checkOnFocus, installUpdate, startUpdater } from './updater'
 if (is.dev) app.setPath('userData', `${app.getPath('userData')}-dev`)
 
 let mainWindow: BrowserWindow | null = null
+/** Zooms the window; set once it exists. */
+let zoomBy: (step: 'in' | 'out' | 'reset') => void = () => {}
 
 const sessions = new SessionManager((tabId: string, event: TabEvent) => {
   mainWindow?.webContents.send('tab:event', tabId, event)
@@ -166,6 +169,24 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
+  // Zoom (U7): Ctrl +, Ctrl −, Ctrl 0 and Ctrl+wheel; the level survives a restart.
+  const setZoom = (factor: number): void => {
+    const z = Math.min(2, Math.max(0.6, Math.round(factor * 10) / 10))
+    mainWindow?.webContents.setZoomFactor(z)
+    setSettings({ zoom: z })
+  }
+  mainWindow.webContents.on('did-finish-load', () =>
+    mainWindow?.webContents.setZoomFactor(getSettings().zoom || 1)
+  )
+  // The keys come from the window (its shortcut handler), so they also work in tests.
+  zoomBy = (step) => {
+    const current = mainWindow?.webContents.getZoomFactor() ?? 1
+    setZoom(step === 'reset' ? 1 : current + (step === 'in' ? 0.1 : -0.1))
+  }
+  mainWindow.webContents.on('zoom-changed', (_e, direction) => {
+    const current = mainWindow?.webContents.getZoomFactor() ?? 1
+    setZoom(current + (direction === 'in' ? 0.1 : -0.1))
+  })
   mainWindow.on('closed', () => (mainWindow = null))
   // Closing the window while chats work asks first: quitting stops them mid-task.
   mainWindow.on('close', (e) => {
@@ -327,6 +348,8 @@ function registerIpc(): void {
     sessions.setEffort(tabId, effort)
   )
   ipcMain.handle('catalog:get', () => getCatalog())
+  ipcMain.on('window:zoom', (_e, step: 'in' | 'out' | 'reset') => zoomBy(step))
+  ipcMain.handle('files:find', (_e, dir: string, query: string) => findFiles(dir, query))
   ipcMain.handle('memory:places', () => memoryPlaces())
   ipcMain.handle('memory:notes', (_e, key: string) => memoryNotes(key))
   ipcMain.handle('memory:save', (_e, key: string, file: string, text: string, openedAt: number) =>

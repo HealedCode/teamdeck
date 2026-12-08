@@ -115,6 +115,50 @@ export function SettingsDialog({
           Agents often do most of the reading and searching, so a cheaper model saves your limits.
           Applies to chats you open or start after the change.
         </div>
+        <div className="setting">
+          <span>Ask before each subagent starts</span>
+          <Toggle
+            label="Ask before each subagent starts"
+            checked={!!settings?.askBeforeAgents}
+            disabled={!settings}
+            onChange={(on) => onChange({ askBeforeAgents: on })}
+          />
+        </div>
+        <div className="setting">
+          <span>Agents one chat runs at once before asking</span>
+          <Select
+            value={String(settings?.agentLimit ?? 0)}
+            disabled={!settings}
+            onChange={(v) => onChange({ agentLimit: Number(v) })}
+            options={[
+              { value: '0', label: 'No limit' },
+              { value: '1', label: '1' },
+              { value: '2', label: '2' },
+              { value: '3', label: '3' },
+              { value: '5', label: '5' }
+            ]}
+          />
+        </div>
+
+        <div className="dialog-section">Idle chats</div>
+        <div className="setting">
+          <span>Free memory of an idle chat after</span>
+          <Select
+            value={String(settings?.idleSleepMinutes ?? 30)}
+            disabled={!settings}
+            onChange={(v) => onChange({ idleSleepMinutes: Number(v) })}
+            options={[
+              { value: '0', label: 'Never' },
+              { value: '10', label: '10 minutes' },
+              { value: '30', label: '30 minutes' },
+              { value: '60', label: '1 hour' }
+            ]}
+          />
+        </div>
+        <div className="setting-hint">
+          Each open chat keeps a Claude Code process. An idle one lets it go; the next message
+          brings it back where it was.
+        </div>
 
         <div className="dialog-section">Look</div>
         <div className="setting">
@@ -141,6 +185,7 @@ export function SettingsDialog({
             ['Ctrl 1…9', 'Go to tab'],
             ['Ctrl Shift T', 'Reopen the closed tab'],
             ['Ctrl Shift S', 'Snip the screen into the message'],
+            ['Ctrl + / Ctrl − / Ctrl 0', 'Zoom in, out, reset'],
             ['Esc', 'Stop Claude']
           ].map(([k, label]) => (
             <span key={k} className="shortcut">

@@ -109,6 +109,8 @@ export type ChatItem =
     }
   /** uuid: the transcript message it came from, for forking the chat from here. */
   | { kind: 'text'; id: string; text: string; uuid?: string }
+  /** The model's thinking, shown folded (U22). */
+  | { kind: 'thinking'; id: string; text: string }
   | {
       kind: 'tool'
       id: string
@@ -242,6 +244,16 @@ export interface MainSettings {
   /** The pool panel on the right; closed, it is a small indicator in the tab row. */
   poolPanelOpen: boolean
   theme: 'system' | 'dark' | 'light'
+  /** Interface zoom, 1 = 100% (U7). */
+  zoom: number
+  /** Sidebar width in pixels, 220 or more (U3). */
+  sidebarWidth: number
+  /** Ask before Claude starts a subagent (F7). */
+  askBeforeAgents: boolean
+  /** Subagents one chat may run at once before asking; 0 = no limit (F7). */
+  agentLimit: number
+  /** Stop a chat's Claude Code process after this many idle minutes; 0 = never (PF8). */
+  idleSleepMinutes: number
 }
 
 /** An open tab, kept so it comes back after a restart. Only tabs with a session are kept. */
@@ -300,6 +312,8 @@ export interface AgentInfo {
   activity: string | null
   error: string | null
   steps: AgentStep[]
+  /** A subagent, or a shell command Claude left running in the background (F8). */
+  kind?: 'agent' | 'shell'
 }
 
 /** Changes to one agent. Steps are appended; stepDone marks a tool step finished. */
@@ -392,6 +406,8 @@ export interface DeckApi {
   /** The main process needs an answer: quit with working chats, or install an update. */
   onAsk(listener: (question: AppQuestion) => void): () => void
   answer(kind: AppQuestion['kind'], choice: string): void
+  /** Zoom the interface (U7). */
+  zoom(step: 'in' | 'out' | 'reset'): void
   /** The window frame follows the app's light or dark look. */
   setWindowTheme(theme: 'dark' | 'light'): void
   /** Opens a folder in Explorer. */
@@ -423,6 +439,8 @@ export interface DeckApi {
   mcpStatus(tabId: string): Promise<McpServer[] | null>
   mcpToggle(tabId: string, name: string, enabled: boolean): Promise<void>
   mcpReconnect(tabId: string, name: string): Promise<void>
+  /** Project files whose path contains every word, for the "@" picker. */
+  findFiles(dir: string, query: string): Promise<string[]>
   memoryPlaces(): Promise<MemoryPlace[]>
   memoryNotes(key: string): Promise<{ notes: MemoryNote[]; index: string | null }>
   /** Saves a note; refuses when it changed since openedAt. Resolves with the new mtime. */

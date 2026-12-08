@@ -113,6 +113,9 @@ export function contentToItems(
         out.push({ kind: 'text', id: uid(), text: b.text, uuid })
       else if (b.type === 'tool_use')
         out.push({ kind: 'tool', id: b.id, name: b.name, input: b.input })
+      // Thinking with text; models that keep it private send an empty block with a signature.
+      else if (b.type === 'thinking' && typeof b.thinking === 'string' && b.thinking.trim())
+        out.push({ kind: 'thinking', id: uid(), text: b.thinking })
     }
     return out
   }

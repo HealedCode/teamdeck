@@ -21,7 +21,12 @@ const DEFAULTS: MainSettings = {
   autoTrashDays: 0,
   sidebarView: 'projects',
   poolPanelOpen: true,
-  theme: 'system'
+  theme: 'system',
+  zoom: 1,
+  sidebarWidth: 260,
+  askBeforeAgents: false,
+  agentLimit: 0,
+  idleSleepMinutes: 30
 }
 
 /** Bypass never becomes the default for new chats: one slip would run every new chat unchecked. */

@@ -16,6 +16,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
       - run: npx electron-vite build
 
   # Packs the macOS app without publishing, so a change that breaks the Mac build shows up here.

@@ -17,9 +17,7 @@ export function ActivityPanel({ tabs, activeTabId, onOpen }: Props): React.JSX.E
 
   return (
     <div className="activity">
-      <div className="activity-title">
-        {working.length} {working.length === 1 ? 'agent' : 'agents'} working
-      </div>
+      <div className="activity-title">{working.length} at work</div>
       {working.map(({ tab, toolUseId, agent }) => (
         // A div, not a button: the Stop button inside must not be nested in another button.
         <div
@@ -33,16 +31,24 @@ export function ActivityPanel({ tabs, activeTabId, onOpen }: Props): React.JSX.E
         >
           <span className="activity-head">
             <span className="tool-dot running" />
-            {agent.agentType && <span className="agent-type">{agent.agentType}</span>}
+            <span className="agent-type">
+              {agent.kind === 'shell' ? 'background command' : (agent.agentType ?? 'agent')}
+            </span>
             <span className="activity-desc">{agent.description || 'Subagent'}</span>
           </span>
           {agent.activity && <span className="activity-now">↳ {agent.activity}</span>}
           <span className="activity-tab">
-            {tab.title} · {agent.toolUses} {agent.toolUses === 1 ? 'tool' : 'tools'}
+            {tab.title}
+            {agent.kind !== 'shell' &&
+              ` · ${agent.toolUses} ${agent.toolUses === 1 ? 'tool' : 'tools'}`}
           </span>
           <button
             className="agent-stop"
-            title="Stop this agent; the chat keeps going"
+            title={
+              agent.kind === 'shell'
+                ? 'Stop this command; the chat keeps going'
+                : 'Stop this agent; the chat keeps going'
+            }
             onClick={(e) => {
               e.stopPropagation()
               void window.api.stopAgent(tab.id, toolUseId)
