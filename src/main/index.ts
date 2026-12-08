@@ -53,7 +53,9 @@ import { getCatalog, onCatalog, probeCatalog } from './catalog'
 import { checkOnFocus, installUpdate, startUpdater } from './updater'
 
 // A dev build runs beside the installed app; separate data keeps their storage locks apart.
-if (is.dev) app.setPath('userData', `${app.getPath('userData')}-dev`)
+// Tests run on a throwaway data folder (TEAMDECK_USER_DATA); dev builds keep their own.
+if (process.env.TEAMDECK_USER_DATA) app.setPath('userData', process.env.TEAMDECK_USER_DATA)
+else if (is.dev) app.setPath('userData', `${app.getPath('userData')}-dev`)
 
 let mainWindow: BrowserWindow | null = null
 /** Zooms the window; set once it exists. */

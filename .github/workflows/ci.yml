@@ -21,6 +21,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx electron-vite build
+      # Smoke test of the built app on a prepared chat history (Q9).
+      - run: npm run e2e
 
   # Packs the macOS app without publishing. Run by hand (Actions > CI > Run workflow); releases
   # build the Mac app anyway.

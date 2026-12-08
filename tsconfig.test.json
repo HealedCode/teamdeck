@@ -1,9 +1,16 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
-  "include": ["test/**/*", "src/renderer/src/env.d.ts", "src/preload/*.d.ts"],
+  "include": [
+    "test/**/*",
+    "e2e/**/*",
+    "src/renderer/src/env.d.ts",
+    "src/preload/*.d.ts"
+  ],
   "compilerOptions": {
     "composite": true,
     "jsx": "react-jsx",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   }
 }
