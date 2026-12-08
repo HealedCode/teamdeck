@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectInfo, SessionSummary } from '../../../shared/types'
 import { relativeTime } from '../util'
-import { CHAT_DRAG, JUNK_LABEL } from '../chatLabels'
+import { JUNK_LABEL } from '../chatLabels'
 
 export type RowChange =
   | { kind: 'rename'; title: string }
@@ -117,14 +117,6 @@ export function SessionRow({
     <div
       className={`session-row ${menu ? 'menu-open' : ''}`}
       ref={box}
-      draggable={!renaming}
-      onDragStart={(e) => {
-        e.dataTransfer.setData(
-          CHAT_DRAG,
-          JSON.stringify({ sessionId: s.sessionId, dir, pinned: !!s.pinned, open })
-        )
-        e.dataTransfer.effectAllowed = 'move'
-      }}
       onContextMenu={(e) => {
         e.preventDefault()
         setMenu('main')
