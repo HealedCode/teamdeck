@@ -83,6 +83,14 @@ const api: DeckApi = {
   mcpStatus: (tabId) => ipcRenderer.invoke('mcp:status', tabId),
   mcpToggle: (tabId, name, enabled) => ipcRenderer.invoke('mcp:toggle', tabId, name, enabled),
   mcpReconnect: (tabId, name) => ipcRenderer.invoke('mcp:reconnect', tabId, name),
+  memoryPlaces: () => ipcRenderer.invoke('memory:places'),
+  memoryNotes: (key) => ipcRenderer.invoke('memory:notes', key),
+  memorySave: (key, file, text, openedAt) =>
+    ipcRenderer.invoke('memory:save', key, file, text, openedAt),
+  memoryAdd: (key, note) => ipcRenderer.invoke('memory:add', key, note),
+  memoryDelete: (key, file) => ipcRenderer.invoke('memory:delete', key, file),
+  claudeMdRead: (key) => ipcRenderer.invoke('claudemd:read', key),
+  claudeMdSave: (key, text, openedAt) => ipcRenderer.invoke('claudemd:save', key, text, openedAt),
   projectSetup: (dir, refresh) => ipcRenderer.invoke('project:setup', dir, refresh),
   openFile: (path) => ipcRenderer.invoke('file:open', path),
   onCatalog: (listener) => {

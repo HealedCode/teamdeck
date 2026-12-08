@@ -172,3 +172,10 @@ export const CheckListIcon = (p: IconProps): React.JSX.Element => (
     <path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9" />
   </Svg>
 )
+
+export const MemoryIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15z" />
+    <path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 10.5h4" />
+  </Svg>
+)

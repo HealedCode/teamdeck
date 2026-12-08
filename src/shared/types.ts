@@ -145,6 +145,27 @@ export interface PermissionReply {
   message?: string
 }
 
+/** Where memory lives: "" is ~/.claude/CLAUDE.md for all projects, else a project folder key. */
+export interface MemoryPlace {
+  key: string
+  name: string
+  path: string | null
+  claudeMd: string | null
+  hasClaudeMd: boolean
+  notes: number
+}
+
+/** One note Claude keeps in a project's memory folder. */
+export interface MemoryNote {
+  file: string
+  name: string
+  description: string
+  type: string
+  /** The whole file, frontmatter included. */
+  text: string
+  mtime: number
+}
+
 /** One line of the Project setup check. */
 export interface SetupItem {
   name: string
@@ -402,6 +423,18 @@ export interface DeckApi {
   mcpStatus(tabId: string): Promise<McpServer[] | null>
   mcpToggle(tabId: string, name: string, enabled: boolean): Promise<void>
   mcpReconnect(tabId: string, name: string): Promise<void>
+  memoryPlaces(): Promise<MemoryPlace[]>
+  memoryNotes(key: string): Promise<{ notes: MemoryNote[]; index: string | null }>
+  /** Saves a note; refuses when it changed since openedAt. Resolves with the new mtime. */
+  memorySave(key: string, file: string, text: string, openedAt: number): Promise<number>
+  memoryAdd(
+    key: string,
+    note: { name: string; description: string; type: string; body: string }
+  ): Promise<string>
+  /** Moves a note to the recycle bin and drops its line from MEMORY.md. */
+  memoryDelete(key: string, file: string): Promise<void>
+  claudeMdRead(key: string): Promise<{ path: string; text: string; mtime: number }>
+  claudeMdSave(key: string, text: string, openedAt: number): Promise<number>
   /** Checks what Claude Code loads in a project; cached until refresh. */
   projectSetup(dir: string, refresh?: boolean): Promise<ProjectSetup>
   /** Opens a text file (Markdown, JSON…) in its app; anything else is shown in its folder. */

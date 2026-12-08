@@ -31,6 +31,15 @@ import {
 import { markFork, setArchived, setPinned } from './chatMeta'
 import { forgetPaths } from './chatStats'
 import { projectSetup } from './projectSetup'
+import {
+  addNote,
+  deleteNote,
+  memoryNotes,
+  memoryPlaces,
+  readClaudeMd,
+  saveClaudeMd,
+  saveNote
+} from './memory'
 import { invalidateSessions, onSessionsChanged, watchSessions } from './sessionIndex'
 import { captureMainLogs, log, logDir } from './log'
 import { readJson, writeJson } from './fileStore'
@@ -318,6 +327,17 @@ function registerIpc(): void {
     sessions.setEffort(tabId, effort)
   )
   ipcMain.handle('catalog:get', () => getCatalog())
+  ipcMain.handle('memory:places', () => memoryPlaces())
+  ipcMain.handle('memory:notes', (_e, key: string) => memoryNotes(key))
+  ipcMain.handle('memory:save', (_e, key: string, file: string, text: string, openedAt: number) =>
+    saveNote(key, file, text, openedAt)
+  )
+  ipcMain.handle('memory:add', (_e, key: string, note) => addNote(key, note))
+  ipcMain.handle('memory:delete', (_e, key: string, file: string) => deleteNote(key, file))
+  ipcMain.handle('claudemd:read', (_e, key: string) => readClaudeMd(key))
+  ipcMain.handle('claudemd:save', (_e, key: string, text: string, openedAt: number) =>
+    saveClaudeMd(key, text, openedAt)
+  )
   ipcMain.handle('project:setup', (_e, dir: string, refresh?: boolean) =>
     projectSetup(dir, refresh)
   )

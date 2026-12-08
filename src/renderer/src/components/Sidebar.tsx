@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatHit, ChatListing, ProjectInfo, SessionSummary } from '../../../shared/types'
 import { SessionRow, type RowChange } from './SessionRow'
-import { CheckListIcon } from './Icons'
+import { CheckListIcon, MemoryIcon } from './Icons'
 import { confirmAsk } from '../dialogs'
 
 interface Props {
@@ -20,6 +20,7 @@ interface Props {
   onOpenStorage: () => void
   /** Opens the Project setup check of a project. */
   onProjectSetup: (p: ProjectInfo) => void
+  onOpenMemory: () => void
   view: 'projects' | 'recent'
   onView: (view: 'projects' | 'recent') => void
 }
@@ -302,6 +303,9 @@ export function Sidebar(props: Props): React.JSX.Element {
       <div className="brand">
         <span className="brand-mark" />
         TeamDeck
+        <button className="icon-btn brand-btn" title="Memory" onClick={props.onOpenMemory}>
+          <MemoryIcon size={16} />
+        </button>
         <button
           className="icon-btn brand-btn"
           title="Storage and clean-up"

@@ -23,6 +23,7 @@ import { AgentIcon } from './components/Icons'
 import { Select } from './components/Select'
 import { DialogHost } from './components/Dialog'
 import { McpDialog } from './components/McpDialog'
+import { MemoryDialog } from './components/MemoryDialog'
 import { ProjectSetupDialog } from './components/ProjectSetupDialog'
 import { ask, confirmAsk } from './dialogs'
 import { QuotaPanel } from './components/QuotaPanel'
@@ -107,6 +108,7 @@ function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [storageOpen, setStorageOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
   const [setupFor, setSetupFor] = useState<{ dir: string; name: string } | null>(null)
   /** A line about something done on its own, e.g. auto-archive. */
   const [notice, setNotice] = useState<string | null>(null)
@@ -534,6 +536,7 @@ function App(): React.JSX.Element {
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenStorage={() => setStorageOpen(true)}
           onProjectSetup={(p) => setSetupFor({ dir: p.path, name: p.name })}
+          onOpenMemory={() => setMemoryOpen(true)}
           view={settings?.sidebarView ?? 'projects'}
           onView={(sidebarView) => saveSettings({ sidebarView })}
         />
@@ -835,6 +838,9 @@ function App(): React.JSX.Element {
           name={setupFor.name}
           onClose={() => setSetupFor(null)}
         />
+      )}
+      {memoryOpen && (
+        <MemoryDialog initialPath={active?.cwd} onClose={() => setMemoryOpen(false)} />
       )}
       <DialogHost />
       <QuotaPanel
