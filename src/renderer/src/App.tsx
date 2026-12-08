@@ -14,6 +14,7 @@ import { Composer } from './components/Composer'
 import { ModelMenu } from './components/ModelMenu'
 import { ActivityPanel } from './components/ActivityPanel'
 import { Welcome } from './components/Welcome'
+import { SettingsDialog } from './components/SettingsDialog'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -53,6 +54,7 @@ function App(): React.JSX.Element {
   )
   /** On a narrow window the pool panel is hidden and opens over the chat. */
   const [poolOpen, setPoolOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
     window.api.getCatalog().then((c) => c && setCatalog(c))
@@ -200,6 +202,12 @@ function App(): React.JSX.Element {
           refreshKey={refreshKey}
           onCollapse={toggleSidebar}
           activeSessionId={active?.sessionId ?? null}
+          openSessionIds={state.tabs.map((t) => t.sessionId).filter((id): id is string => !!id)}
+          onRenamed={(sessionId, title) => {
+            const tab = state.tabs.find((t) => t.sessionId === sessionId)
+            if (tab) dispatch({ type: 'rename', tabId: tab.id, title })
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
       )}
       <main className="main">
@@ -348,7 +356,12 @@ function App(): React.JSX.Element {
                 ))}
               </select>
             </div>
-            <ChatView key={`chat-${active.id}`} tab={active} onFork={(uuid) => void forkChat(active, uuid)} />
+            <ChatView
+              key={`chat-${active.id}`}
+              tab={active}
+              onFork={(uuid) => void forkChat(active, uuid)}
+              onMode={(mode) => dispatch({ type: 'mode', tabId: active.id, mode })}
+            />
             <Composer
               key={active.id}
               tabId={active.id}
@@ -383,6 +396,14 @@ function App(): React.JSX.Element {
           />
         )}
       </main>
+      {settingsOpen && (
+        <SettingsDialog
+          catalog={catalog}
+          modes={MODES}
+          keys={{ model: MODEL_KEY, effort: EFFORT_KEY, mode: MODE_KEY }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       <QuotaPanel status={proxy} floating={poolOpen} onClose={() => setPoolOpen(false)}>
         <ActivityPanel
           tabs={state.tabs}

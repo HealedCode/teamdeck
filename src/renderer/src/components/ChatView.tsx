@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { AgentInfo, ChatItem, PermissionRequest } from '../../../shared/types'
+import type { AgentInfo, ChatItem, PermissionMode, PermissionRequest } from '../../../shared/types'
 import type { TabState } from '../state'
 import { imageSrc, toolSummary } from '../util'
 import { AgentCard } from './AgentCard'
+import { PlanCard, QuestionCard } from './PermissionCards'
 
 const md = (text: string): React.JSX.Element => (
   <Markdown
@@ -71,8 +72,39 @@ function editDiff(name: string, input: any): React.JSX.Element | null {
   return null
 }
 
+/** Claude's task list (TodoWrite) as a checklist. */
+function TodoCard({ input }: { input: any }): React.JSX.Element {
+  const todos: { content: string; status: string; activeForm?: string }[] = Array.isArray(
+    input?.todos
+  )
+    ? input.todos
+    : []
+  const done = todos.filter((t) => t.status === 'completed').length
+  return (
+    <div className="tool todo">
+      <div className="todo-head">
+        <span className="tool-name">Tasks</span>
+        <span className="todo-count">
+          {done} of {todos.length} done
+        </span>
+      </div>
+      <ul className="todo-list">
+        {todos.map((t, i) => (
+          <li key={i} className={`todo-item ${t.status}`}>
+            <span className="todo-mark">
+              {t.status === 'completed' ? '✓' : t.status === 'in_progress' ? '▸' : '○'}
+            </span>
+            <span>{t.status === 'in_progress' && t.activeForm ? t.activeForm : t.content}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ToolCard({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  if (item.name === 'TodoWrite') return <TodoCard input={item.input} />
   const state = item.result === undefined ? 'running' : item.isError ? 'error' : 'done'
   return (
     <div className={`tool ${state}`}>
@@ -225,10 +257,13 @@ function PermissionCard({ tabId, p }: { tabId: string; p: PermissionRequest }): 
 
 export function ChatView({
   tab,
-  onFork
+  onFork,
+  onMode
 }: {
   tab: TabState
   onFork: (uuid: string) => void
+  /** A plan was approved with a permission mode; the header menu follows. */
+  onMode: (mode: PermissionMode) => void
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -242,6 +277,19 @@ export function ChatView({
     const el = scroller.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
   }, [tab.items, tab.draft, tab.permissions, tab.id])
+
+  // Content also grows after a render: images load, code blocks and cards lay out. Stay at the
+  // bottom through that too, unless the person has scrolled up.
+  useEffect(() => {
+    const el = scroller.current
+    const inner = el?.firstElementChild
+    if (!el || !inner) return
+    const observer = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(inner)
+    return () => observer.disconnect()
+  }, [])
 
   const onScroll = (): void => {
     const el = scroller.current
@@ -296,9 +344,15 @@ export function ChatView({
             <span />
           </div>
         )}
-        {tab.permissions.map((p) => (
-          <PermissionCard key={p.requestId} tabId={tab.id} p={p} />
-        ))}
+        {tab.permissions.map((p) =>
+          p.toolName === 'AskUserQuestion' ? (
+            <QuestionCard key={p.requestId} tabId={tab.id} p={p} />
+          ) : p.toolName === 'ExitPlanMode' ? (
+            <PlanCard key={p.requestId} tabId={tab.id} p={p} onMode={onMode} />
+          ) : (
+            <PermissionCard key={p.requestId} tabId={tab.id} p={p} />
+          )
+        )}
       </div>
       {zoom && (
         <div className="lightbox" onClick={() => setZoom(null)}>

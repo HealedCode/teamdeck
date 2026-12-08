@@ -24,7 +24,10 @@ const storeFile = (): string => join(app.getPath('userData'), 'projects.json')
 async function readStore(): Promise<Store> {
   try {
     const data = JSON.parse(await readFile(storeFile(), 'utf8'))
-    return { added: Array.isArray(data.added) ? data.added : [], hidden: Array.isArray(data.hidden) ? data.hidden : [] }
+    return {
+      added: Array.isArray(data.added) ? data.added : [],
+      hidden: Array.isArray(data.hidden) ? data.hidden : []
+    }
   } catch {
     return { added: [], hidden: [] }
   }
@@ -63,7 +66,14 @@ export async function listProjects(): Promise<ProjectInfo[]> {
       prev.added ||= added
       prev.chats += chats
     } else {
-      byKey.set(k, { name: displayName(path), path: resolve(path), displayPath: displayPath(path), chats, lastActive, added })
+      byKey.set(k, {
+        name: displayName(path),
+        path: resolve(path),
+        displayPath: displayPath(path),
+        chats,
+        lastActive,
+        added
+      })
     }
   }
 
@@ -74,7 +84,8 @@ export async function listProjects(): Promise<ProjectInfo[]> {
   const root = process.env.TEAMDECK_ROOT
   if (root) {
     const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
-    for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) add(join(root, e.name), 0, false, 0)
+    for (const e of entries)
+      if (e.isDirectory() && !e.name.startsWith('.')) add(join(root, e.name), 0, false, 0)
   }
 
   const hidden = new Map(store.hidden.map((h) => [key(h.path), h.at]))
@@ -88,7 +99,10 @@ export async function addProject(path: string): Promise<void> {
   const store = await readStore()
   const k = key(path)
   store.hidden = store.hidden.filter((h) => key(h.path) !== k)
-  store.added = [...store.added.filter((a) => key(a.path) !== k), { path: resolve(path), at: Date.now() }]
+  store.added = [
+    ...store.added.filter((a) => key(a.path) !== k),
+    { path: resolve(path), at: Date.now() }
+  ]
   await writeStore(store)
 }
 
@@ -96,6 +110,9 @@ export async function removeProject(path: string): Promise<void> {
   const store = await readStore()
   const k = key(path)
   store.added = store.added.filter((a) => key(a.path) !== k)
-  store.hidden = [...store.hidden.filter((h) => key(h.path) !== k), { path: resolve(path), at: Date.now() }]
+  store.hidden = [
+    ...store.hidden.filter((h) => key(h.path) !== k),
+    { path: resolve(path), at: Date.now() }
+  ]
   await writeStore(store)
 }

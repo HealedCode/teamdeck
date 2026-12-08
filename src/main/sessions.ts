@@ -1,5 +1,16 @@
-import { query, listSessions, getSessionMessages, forkSession } from '@anthropic-ai/claude-agent-sdk'
-import type { Query, SDKMessage, SDKUserMessage, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
+import {
+  query,
+  listSessions,
+  getSessionMessages,
+  forkSession
+} from '@anthropic-ai/claude-agent-sdk'
+import type {
+  Query,
+  SDKMessage,
+  SDKUserMessage,
+  PermissionResult,
+  PermissionUpdate
+} from '@anthropic-ai/claude-agent-sdk'
 import { contentToItems, mergeItems, stripAnsi, toolSummary, uid } from '../shared/items'
 import type {
   AgentPatch,
@@ -10,6 +21,7 @@ import type {
   Effort,
   ImageAttachment,
   PermissionDecision,
+  PermissionReply,
   PermissionMode,
   SessionSummary,
   StartTabArgs,
@@ -20,6 +32,7 @@ import { createRequire } from 'module'
 import { proxiedEnv } from './proxy'
 import { CHAT_TOOL_NAMES, attachedChatBlock, chatToolsServer } from './chats'
 import { refreshCatalog } from './catalog'
+import { getSettings } from './settings'
 
 /**
  * In a packaged app the SDK's bundled claude binary sits in app.asar.unpacked, where the
@@ -29,7 +42,9 @@ export function claudeExecutable(): string | undefined {
   if (!app.isPackaged) return undefined
   const ext = process.platform === 'win32' ? '.exe' : ''
   const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`
-  const dir = createRequire(__filename).resolve(pkg).replace(/package\.json$/, '')
+  const dir = createRequire(__filename)
+    .resolve(pkg)
+    .replace(/package\.json$/, '')
   return `${dir}claude${ext}`.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1')
 }
 
@@ -60,7 +75,8 @@ const TASK_STATUS: Record<string, AgentStatus | undefined> = {
 }
 
 /** The model menu's "default" entry means: let Claude Code choose. */
-const modelOption = (model: string): string | undefined => (model && model !== 'default' ? model : undefined)
+const modelOption = (model: string): string | undefined =>
+  model && model !== 'default' ? model : undefined
 type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -71,7 +87,10 @@ class Tab {
   private wake: (() => void) | null = null
   private closed = false
   private draft = ''
-  private pending = new Map<string, (decision: PermissionDecision) => void>()
+  private pending = new Map<
+    string,
+    (decision: PermissionDecision, reply?: PermissionReply) => void
+  >()
   private q: Query | null = null
   private mode: PermissionMode
   private sessionId: string | null
@@ -100,7 +119,12 @@ class Tab {
       options: {
         cwd: this.args.cwd,
         resume: this.args.resumeSessionId,
-        env: proxiedEnv(),
+        env: {
+          ...proxiedEnv(),
+          ...(getSettings().agentModel
+            ? { CLAUDE_CODE_SUBAGENT_MODEL: getSettings().agentModel }
+            : {})
+        },
         pathToClaudeCodeExecutable: claudeExecutable(),
         settingSources: ['user', 'project', 'local'],
         systemPrompt: { type: 'preset', preset: 'claude_code' },
@@ -114,7 +138,8 @@ class Tab {
         // Lets the person switch a running tab to "bypass" from the mode menu; the tab still
         // starts in whatever mode they picked.
         allowDangerouslySkipPermissions: true,
-        canUseTool: (toolName, input, { signal, suggestions }) => this.askPermission(toolName, input, signal, suggestions)
+        canUseTool: (toolName, input, { signal, suggestions }) =>
+          this.askPermission(toolName, input, signal, suggestions)
       }
     })
     void this.pump(this.q)
@@ -131,7 +156,10 @@ class Tab {
 
   async send(text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void> {
     this.lastCommand = /^\/\S+/.exec(text.trim())?.[0] ?? null
-    this.emit(this.id, { type: 'items', items: [{ kind: 'user', id: uid(), text, images, refs: refs.map((r) => r.title) }] })
+    this.emit(this.id, {
+      type: 'items',
+      items: [{ kind: 'user', id: uid(), text, images, refs: refs.map((r) => r.title) }]
+    })
     this.emit(this.id, { type: 'status', status: 'running' })
     const content: any[] = images.map((img) => ({
       type: 'image',
@@ -148,8 +176,13 @@ class Tab {
     await this.q?.interrupt()
   }
 
-  respond(requestId: string, decision: PermissionDecision): void {
-    this.pending.get(requestId)?.(decision)
+  respond(requestId: string, decision: PermissionDecision, reply?: PermissionReply): void {
+    this.pending.get(requestId)?.(decision, reply)
+  }
+
+  /** The Claude Code session this tab runs, once known. */
+  get session(): string | null {
+    return this.sessionId
   }
 
   async setMode(mode: PermissionMode): Promise<void> {
@@ -195,16 +228,27 @@ class Tab {
   ): Promise<PermissionResult> {
     const requestId = uid()
     const canAlwaysAllow = !!suggestions?.length
-    this.emit(this.id, { type: 'permission', request: { requestId, toolName, input, canAlwaysAllow } })
+    this.emit(this.id, {
+      type: 'permission',
+      request: { requestId, toolName, input, canAlwaysAllow }
+    })
     return new Promise<PermissionResult>((resolve) => {
-      const finish = (decision: PermissionDecision): void => {
+      const finish = (decision: PermissionDecision, reply?: PermissionReply): void => {
         if (!this.pending.has(requestId)) return
         this.pending.delete(requestId)
         this.emit(this.id, { type: 'permission-resolved', requestId })
-        if (decision === 'deny') resolve({ behavior: 'deny', message: 'The user declined this action.' })
+        if (decision === 'deny')
+          resolve({
+            behavior: 'deny',
+            message: reply?.message?.trim() || 'The user declined this action.'
+          })
+        // Answers to AskUserQuestion travel inside the tool input, as Claude Code's own dialog sends them.
+        else if (reply?.answers)
+          resolve({ behavior: 'allow', updatedInput: { ...input, answers: reply.answers } })
         // "Always" applies the rules Claude Code suggested, the same as the terminal's
         // "don't ask again" choice.
-        else if (decision === 'always' && canAlwaysAllow) resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: suggestions })
+        else if (decision === 'always' && canAlwaysAllow)
+          resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: suggestions })
         else resolve({ behavior: 'allow', updatedInput: input })
       }
       this.pending.set(requestId, finish)
@@ -217,7 +261,12 @@ class Tab {
       for await (const m of q) this.handle(m)
     } catch (err) {
       if (!this.closed) {
-        this.emit(this.id, { type: 'items', items: [{ kind: 'error', id: uid(), text: err instanceof Error ? err.message : String(err) }] })
+        this.emit(this.id, {
+          type: 'items',
+          items: [
+            { kind: 'error', id: uid(), text: err instanceof Error ? err.message : String(err) }
+          ]
+        })
         this.emit(this.id, { type: 'status', status: 'error' })
       }
       return
@@ -259,21 +308,31 @@ class Tab {
     for (const b of Array.isArray(content) ? content : []) {
       if (b?.type === 'tool_use') {
         if (AGENT_TOOLS.has(b.name)) this.agentRoot.set(b.id, root)
-        steps.push({ kind: 'tool', id: b.id, name: b.name, summary: toolSummary(b.name, b.input), state: 'running' })
+        steps.push({
+          kind: 'tool',
+          id: b.id,
+          name: b.name,
+          summary: toolSummary(b.name, b.input),
+          state: 'running'
+        })
       } else if (b?.type === 'text' && b.text?.trim()) {
         steps.push({ kind: 'text', id: uid(), text: b.text.trim().slice(0, 600) })
       }
     }
     if (!steps.length) return
     const last = steps[steps.length - 1]
-    this.agent(root, { steps, activity: last.kind === 'tool' ? `${last.name}: ${last.summary}` : plainLine(last.text) })
+    this.agent(root, {
+      steps,
+      activity: last.kind === 'tool' ? `${last.name}: ${last.summary}` : plainLine(last.text)
+    })
   }
 
   private agentResults(parentId: string, content: any): void {
     const root = this.agentRoot.get(parentId) ?? parentId
     if (!this.agentRoot.has(root)) return
     for (const b of Array.isArray(content) ? content : []) {
-      if (b?.type === 'tool_result') this.agent(root, { stepDone: { id: b.tool_use_id, isError: !!b.is_error } })
+      if (b?.type === 'tool_result')
+        this.agent(root, { stepDone: { id: b.tool_use_id, isError: !!b.is_error } })
     }
   }
 
@@ -284,7 +343,11 @@ class Tab {
     if (msg.task_id) this.taskAgent.set(msg.task_id, id)
     this.tracked.add(id)
     const usage = msg.usage
-      ? { toolUses: msg.usage.tool_uses ?? 0, tokens: msg.usage.total_tokens ?? 0, durationMs: msg.usage.duration_ms ?? 0 }
+      ? {
+          toolUses: msg.usage.tool_uses ?? 0,
+          tokens: msg.usage.total_tokens ?? 0,
+          durationMs: msg.usage.duration_ms ?? 0
+        }
       : {}
     switch (msg.subtype) {
       case 'task_started':
@@ -297,12 +360,19 @@ class Tab {
       case 'task_progress':
         this.agent(id, {
           ...usage,
-          ...(msg.summary ? { activity: plainLine(String(msg.summary)) } : msg.last_tool_name ? { activity: `Using ${msg.last_tool_name}` } : {})
+          ...(msg.summary
+            ? { activity: plainLine(String(msg.summary)) }
+            : msg.last_tool_name
+              ? { activity: `Using ${msg.last_tool_name}` }
+              : {})
         })
         return
       case 'task_updated': {
         const status = TASK_STATUS[msg.patch?.status as string]
-        this.agent(id, { ...(status ? { status } : {}), ...(msg.patch?.error ? { error: String(msg.patch.error) } : {}) })
+        this.agent(id, {
+          ...(status ? { status } : {}),
+          ...(msg.patch?.error ? { error: String(msg.patch.error) } : {})
+        })
         return
       }
       case 'task_notification':
@@ -340,8 +410,13 @@ class Tab {
           if (text) this.notice(text, 'command')
         } else if (msg.subtype === 'compact_boundary') {
           const m = msg.compact_metadata ?? {}
-          const sizes = m.pre_tokens ? ` (${Math.round(m.pre_tokens / 1000)}k → ${m.post_tokens ? `${Math.round(m.post_tokens / 1000)}k` : 'summary'} tokens)` : ''
-          this.notice(`Conversation compacted${m.trigger === 'auto' ? ' automatically' : ''}${sizes}. Claude keeps a summary of the earlier part.`, 'info')
+          const sizes = m.pre_tokens
+            ? ` (${Math.round(m.pre_tokens / 1000)}k → ${m.post_tokens ? `${Math.round(m.post_tokens / 1000)}k` : 'summary'} tokens)`
+            : ''
+          this.notice(
+            `Conversation compacted${m.trigger === 'auto' ? ' automatically' : ''}${sizes}. Claude keeps a summary of the earlier part.`,
+            'info'
+          )
         } else if (msg.subtype === 'informational' && msg.level !== 'info' && msg.content) {
           this.notice(stripAnsi(String(msg.content)), msg.level === 'warning' ? 'warning' : 'info')
         } else if (typeof msg.subtype === 'string' && msg.subtype.startsWith('task_')) {
@@ -353,13 +428,17 @@ class Tab {
           this.sessionId = msg.new_conversation_id
           this.emit(this.id, { type: 'session', sessionId: msg.new_conversation_id })
         }
-        this.notice('Conversation cleared. Claude starts from here without the earlier messages.', 'info')
+        this.notice(
+          'Conversation cleared. Claude starts from here without the earlier messages.',
+          'info'
+        )
         return
       case 'stream_event': {
         if (msg.parent_tool_use_id) return
         const ev = msg.event
         if (ev?.type === 'content_block_start' || ev?.type === 'message_start') this.setDraft('')
-        else if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') this.setDraft(this.draft + ev.delta.text)
+        else if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta')
+          this.setDraft(this.draft + ev.delta.text)
         return
       }
       case 'assistant':
@@ -377,12 +456,20 @@ class Tab {
               .map((b: any) => b.text)
               .join('\n')
           ).trim()
-          if (text) this.notice(text, this.lastCommand ? 'command' : 'info', this.lastCommand ? `Output of ${this.lastCommand}` : undefined)
+          if (text)
+            this.notice(
+              text,
+              this.lastCommand ? 'command' : 'info',
+              this.lastCommand ? `Output of ${this.lastCommand}` : undefined
+            )
           this.lastCommand = null
           return
         }
         this.noteAgentCalls(msg.message?.content)
-        this.emit(this.id, { type: 'items', items: contentToItems('assistant', msg.message?.content, msg.uuid) })
+        this.emit(this.id, {
+          type: 'items',
+          items: contentToItems('assistant', msg.message?.content, msg.uuid)
+        })
         return
       case 'user': {
         if (msg.parent_tool_use_id) {
@@ -409,8 +496,24 @@ class Tab {
           this.emit(this.id, { type: 'status', status: 'idle' })
           return
         }
-        const text = ok ? undefined : Array.isArray(msg.errors) ? msg.errors.join('\n') : msg.subtype
-        this.emit(this.id, { type: 'items', items: [{ kind: 'result', id: uid(), ok, durationMs: msg.duration_ms ?? 0, turns: msg.num_turns ?? 0, text }] })
+        const text = ok
+          ? undefined
+          : Array.isArray(msg.errors)
+            ? msg.errors.join('\n')
+            : msg.subtype
+        this.emit(this.id, {
+          type: 'items',
+          items: [
+            {
+              kind: 'result',
+              id: uid(),
+              ok,
+              durationMs: msg.duration_ms ?? 0,
+              turns: msg.num_turns ?? 0,
+              text
+            }
+          ]
+        })
         this.emit(this.id, { type: 'status', status: 'idle' })
         return
       }
@@ -437,8 +540,13 @@ export class SessionManager {
     return this.require(tabId).interrupt()
   }
 
-  respond(tabId: string, requestId: string, decision: PermissionDecision): void {
-    this.tabs.get(tabId)?.respond(requestId, decision)
+  respond(
+    tabId: string,
+    requestId: string,
+    decision: PermissionDecision,
+    reply?: PermissionReply
+  ): void {
+    this.tabs.get(tabId)?.respond(requestId, decision, reply)
   }
 
   setMode(tabId: string, mode: PermissionMode): Promise<void> {
@@ -455,6 +563,11 @@ export class SessionManager {
 
   stopAgent(tabId: string, toolUseId: string): Promise<void> {
     return this.require(tabId).stopAgent(toolUseId)
+  }
+
+  /** True when a tab runs this chat; such a chat must not be moved or deleted. */
+  isOpen(sessionId: string): boolean {
+    return [...this.tabs.values()].some((t) => t.session === sessionId)
   }
 
   /** The project folder of an open tab. */
@@ -488,7 +601,11 @@ export async function summaries(dir: string, all = false): Promise<SessionSummar
   }))
 }
 
-export async function fork(sessionId: string, dir: string, upToUuid?: string): Promise<{ sessionId: string }> {
+export async function fork(
+  sessionId: string,
+  dir: string,
+  upToUuid?: string
+): Promise<{ sessionId: string }> {
   return forkSession(sessionId, { dir, upToMessageId: upToUuid })
 }
 

@@ -17,7 +17,8 @@ async function clipboardPng(): Promise<Buffer | null> {
   return null
 }
 
-const digest = (buf: Buffer | null): string | null => (buf ? createHash('sha1').update(buf).digest('hex') : null)
+const digest = (buf: Buffer | null): string | null =>
+  buf ? createHash('sha1').update(buf).digest('hex') : null
 
 /**
  * Opens the Windows snipping overlay (the same as Win+Shift+S) and waits for the snip to
@@ -32,7 +33,8 @@ export async function captureScreenshot(): Promise<ImageAttachment | null> {
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, POLL_MS))
     const png = await clipboardPng()
-    if (png && digest(png) !== before) return { mediaType: 'image/png', data: png.toString('base64') }
+    if (png && digest(png) !== before)
+      return { mediaType: 'image/png', data: png.toString('base64') }
   }
   return null
 }

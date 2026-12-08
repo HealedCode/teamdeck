@@ -46,7 +46,10 @@ export async function refreshCatalog(q: Query): Promise<void> {
 }
 
 /** Asks a short-lived Claude Code process for the lists. */
-export async function probeCatalog(env: Record<string, string>, executable: string | undefined): Promise<void> {
+export async function probeCatalog(
+  env: Record<string, string>,
+  executable: string | undefined
+): Promise<void> {
   let release: () => void = () => {}
   const idle = new Promise<void>((resolve) => (release = resolve))
   // Streaming input that never sends a message: it only keeps the process open for the questions.
@@ -56,7 +59,12 @@ export async function probeCatalog(env: Record<string, string>, executable: stri
   }
   const q = query({
     prompt: nothing(),
-    options: { cwd: homedir(), env, pathToClaudeCodeExecutable: executable, settingSources: ['user'] }
+    options: {
+      cwd: homedir(),
+      env,
+      pathToClaudeCodeExecutable: executable,
+      settingSources: ['user']
+    }
   })
   const timer = setTimeout(() => q.close(), 30_000)
   try {

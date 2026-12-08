@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatHit, ProjectInfo, SessionSummary } from '../../../shared/types'
 import { relativeTime } from '../util'
+import { SessionRow } from './SessionRow'
 
 interface Props {
   onNewChat: (project: ProjectInfo) => void
@@ -9,6 +10,11 @@ interface Props {
   onCollapse: () => void
   /** The chat open in the front tab, highlighted in the list. */
   activeSessionId: string | null
+  /** Chats open in any tab: they cannot be moved or deleted. */
+  openSessionIds: string[]
+  /** A chat was renamed on disk; an open tab takes the new title. */
+  onRenamed: (sessionId: string, title: string) => void
+  onOpenSettings: () => void
 }
 
 export function Sidebar({
@@ -16,7 +22,10 @@ export function Sidebar({
   onOpenSession,
   refreshKey,
   onCollapse,
-  activeSessionId
+  activeSessionId,
+  openSessionIds,
+  onRenamed,
+  onOpenSettings
 }: Props): React.JSX.Element {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -109,7 +118,22 @@ export function Sidebar({
       <div className="brand">
         <span className="brand-mark" />
         TeamDeck
-        <button className="icon-btn brand-btn" title="Hide projects" onClick={onCollapse}>
+        <button className="icon-btn brand-btn" title="Settings" onClick={onOpenSettings}>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+        </button>
+        <button className="icon-btn brand-btn next" title="Hide projects" onClick={onCollapse}>
           <svg
             width="16"
             height="16"
@@ -226,15 +250,24 @@ export function Sidebar({
                     )}
                     {Array.isArray(list) &&
                       list.map((s) => (
-                        <button
+                        <SessionRow
                           key={s.sessionId}
-                          className={`session ${s.sessionId === activeSessionId ? 'active' : ''}`}
-                          onClick={() => onOpenSession(p, s)}
-                          title={s.title}
-                        >
-                          <span className="session-title">{s.title}</span>
-                          <span className="session-time">{relativeTime(s.lastModified)}</span>
-                        </button>
+                          s={s}
+                          project={p}
+                          projects={projects ?? []}
+                          active={s.sessionId === activeSessionId}
+                          open={openSessionIds.includes(s.sessionId)}
+                          onOpen={() => onOpenSession(p, s)}
+                          onChanged={(change) => {
+                            if (change.kind === 'rename') onRenamed(s.sessionId, change.title)
+                            void reloadProjects()
+                            load(p.path)
+                            if (change.kind === 'move') {
+                              const target = projects?.find((x) => x.path === change.toDir)
+                              if (target) load(target.path)
+                            }
+                          }}
+                        />
                       ))}
                     {Array.isArray(list) && !showAll.has(p.path) && p.chats > list.length && (
                       <button

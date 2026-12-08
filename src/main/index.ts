@@ -7,12 +7,16 @@ import type {
   Effort,
   ImageAttachment,
   PermissionDecision,
+  PermissionReply,
+  MainSettings,
   PermissionMode,
   StartTabArgs,
   TabEvent
 } from '../shared/types'
 import { captureScreenshot } from './screenshot'
 import { listChats, searchChats, warmChatCache } from './chats'
+import { deleteChat, moveChat, renameChat } from './chatFiles'
+import { getSettings, setSettings } from './settings'
 import { addProject, listProjects, removeProject } from './projects'
 import { DASHBOARD_URL, getProxyStatus, proxiedEnv } from './proxy'
 import { SessionManager, claudeExecutable, fork, history, summaries } from './sessions'
@@ -40,12 +44,23 @@ function notifyIfAway(tabId: string, event: TabEvent): void {
   if (event.type === 'status' && event.status === 'running') working.add(tabId)
   const finished = event.type === 'status' && event.status !== 'running' && working.delete(tabId)
   const asks = event.type === 'permission'
-  if (!(finished || asks) || !mainWindow || mainWindow.isFocused() || !Notification.isSupported()) return
+  if (!(finished || asks) || !mainWindow || mainWindow.isFocused() || !Notification.isSupported())
+    return
+  if (!getSettings().notifications) return
   const project = basename(sessions.cwdOf(tabId) ?? '') || 'TeamDeck'
   const note = new Notification(
     asks
-      ? { title: `Claude needs your OK · ${project}`, body: `Wants to use ${event.request.toolName}` }
-      : { title: `Claude finished · ${project}`, body: event.type === 'status' && event.status === 'error' ? 'The chat stopped with an error.' : 'Your chat is ready.' }
+      ? {
+          title: `Claude needs your OK · ${project}`,
+          body: `Wants to use ${event.request.toolName}`
+        }
+      : {
+          title: `Claude finished · ${project}`,
+          body:
+            event.type === 'status' && event.status === 'error'
+              ? 'The chat stopped with an error.'
+              : 'Your chat is ready.'
+        }
   )
   note.on('click', () => {
     if (!mainWindow) return
@@ -103,8 +118,14 @@ function registerIpc(): void {
   ipcMain.handle('projects:list', () => listProjects())
   ipcMain.handle('projects:open', async () => {
     const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, { title: 'Open a project folder', properties: ['openDirectory'] })
-      : await dialog.showOpenDialog({ title: 'Open a project folder', properties: ['openDirectory'] })
+      ? await dialog.showOpenDialog(mainWindow, {
+          title: 'Open a project folder',
+          properties: ['openDirectory']
+        })
+      : await dialog.showOpenDialog({
+          title: 'Open a project folder',
+          properties: ['openDirectory']
+        })
     const path = result.canceled ? undefined : result.filePaths[0]
     if (!path) return null
     await addProject(path)
@@ -112,28 +133,70 @@ function registerIpc(): void {
   })
   ipcMain.handle('projects:remove', (_e, path: string) => removeProject(path))
   ipcMain.handle('sessions:list', (_e, dir: string, all?: boolean) => summaries(dir, all))
-  ipcMain.handle('chats:search', (_e, query: string, inMessages: boolean) => searchChats(query, inMessages))
-  ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string) => history(sessionId, dir))
+  ipcMain.handle('chats:search', (_e, query: string, inMessages: boolean) =>
+    searchChats(query, inMessages)
+  )
+  ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string) =>
+    history(sessionId, dir)
+  )
   ipcMain.handle('chats:all', () => listChats())
   ipcMain.handle('tab:start', async (_e, args: StartTabArgs) => {
     // Never start Claude Code outside the pool: without the proxy it would bill elsewhere.
     const status = await getProxyStatus()
-    if (!status.online) throw new Error(`teamclaude is not running (${status.error}). Start it with: teamclaude server`)
+    if (!status.online)
+      throw new Error(
+        `teamclaude is not running (${status.error}). Start it with: teamclaude server`
+      )
     return { tabId: sessions.start(args) }
   })
-  ipcMain.handle('tab:send', (_e, tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]) =>
-    sessions.send(tabId, text, images, refs ?? [])
+  ipcMain.handle(
+    'tab:send',
+    (_e, tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]) =>
+      sessions.send(tabId, text, images, refs ?? [])
   )
   ipcMain.handle('tab:interrupt', (_e, tabId: string) => sessions.interrupt(tabId))
   ipcMain.handle('tab:close', (_e, tabId: string) => sessions.close(tabId))
-  ipcMain.handle('tab:permission', (_e, tabId: string, requestId: string, decision: PermissionDecision) =>
-    sessions.respond(tabId, requestId, decision)
+  ipcMain.handle(
+    'tab:permission',
+    (_e, tabId: string, requestId: string, decision: PermissionDecision, reply?: PermissionReply) =>
+      sessions.respond(tabId, requestId, decision, reply)
   )
-  ipcMain.handle('tab:mode', (_e, tabId: string, mode: PermissionMode) => sessions.setMode(tabId, mode))
-  ipcMain.handle('tab:stop-agent', (_e, tabId: string, toolUseId: string) => sessions.stopAgent(tabId, toolUseId))
-  ipcMain.handle('sessions:fork', (_e, sessionId: string, dir: string, upToUuid?: string) => fork(sessionId, dir, upToUuid))
+  ipcMain.handle('settings:get', () => getSettings())
+  ipcMain.handle('settings:set', (_e, patch: Partial<MainSettings>) => setSettings(patch))
+  ipcMain.handle('chats:rename', (_e, sessionId: string, dir: string, title: string) =>
+    renameChat(sessionId, dir, title)
+  )
+  ipcMain.handle('chats:delete', (_e, sessionId: string, dir: string) => {
+    if (sessions.isOpen(sessionId)) throw new Error('Close this chat first.')
+    return deleteChat(sessionId, dir)
+  })
+  ipcMain.handle('chats:move', (_e, sessionId: string, fromDir: string, toDir: string) => {
+    if (sessions.isOpen(sessionId)) throw new Error('Close this chat first.')
+    return moveChat(sessionId, fromDir, toDir)
+  })
+  ipcMain.handle('folder:pick', async () => {
+    const options = {
+      title: 'Move the chat to this folder',
+      properties: ['openDirectory' as const]
+    }
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+  ipcMain.handle('tab:mode', (_e, tabId: string, mode: PermissionMode) =>
+    sessions.setMode(tabId, mode)
+  )
+  ipcMain.handle('tab:stop-agent', (_e, tabId: string, toolUseId: string) =>
+    sessions.stopAgent(tabId, toolUseId)
+  )
+  ipcMain.handle('sessions:fork', (_e, sessionId: string, dir: string, upToUuid?: string) =>
+    fork(sessionId, dir, upToUuid)
+  )
   ipcMain.handle('tab:model', (_e, tabId: string, model: string) => sessions.setModel(tabId, model))
-  ipcMain.handle('tab:effort', (_e, tabId: string, effort: Effort) => sessions.setEffort(tabId, effort))
+  ipcMain.handle('tab:effort', (_e, tabId: string, effort: Effort) =>
+    sessions.setEffort(tabId, effort)
+  )
   ipcMain.handle('catalog:get', () => getCatalog())
   ipcMain.handle('screenshot:capture', () => captureScreenshot())
 }

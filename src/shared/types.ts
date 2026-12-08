@@ -100,6 +100,22 @@ export interface PermissionRequest {
 
 export type PermissionDecision = 'allow' | 'always' | 'deny'
 
+/** Extra data with a permission answer: answers to Claude's questions, or why it was declined. */
+export interface PermissionReply {
+  /** Question text → chosen option label(s), comma-separated, or the person's own words. */
+  answers?: Record<string, string>
+  /** Told to Claude when declining, e.g. what to change in a plan. */
+  message?: string
+}
+
+/** Settings kept by the main process. */
+export interface MainSettings {
+  /** Desktop notifications when Claude finishes or asks while the window is in the background. */
+  notifications: boolean
+  /** Model for subagents; empty means the same as the chat. */
+  agentModel: string
+}
+
 export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'plan' | 'bypassPermissions'
 
 /** Events the main process pushes to the renderer for one open tab. */
@@ -187,7 +203,16 @@ export interface DeckApi {
   send(tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void>
   interrupt(tabId: string): Promise<void>
   closeTab(tabId: string): Promise<void>
-  respondPermission(tabId: string, requestId: string, decision: PermissionDecision): Promise<void>
+  respondPermission(tabId: string, requestId: string, decision: PermissionDecision, reply?: PermissionReply): Promise<void>
+  getSettings(): Promise<MainSettings>
+  setSettings(patch: Partial<MainSettings>): Promise<MainSettings>
+  renameChat(sessionId: string, dir: string, title: string): Promise<void>
+  /** Deletes the chat's transcript from disk. */
+  deleteChat(sessionId: string, dir: string): Promise<void>
+  /** Moves a closed chat to another project folder. */
+  moveChat(sessionId: string, fromDir: string, toDir: string): Promise<void>
+  /** Folder picker without adding the folder to the project list; null when cancelled. */
+  pickFolder(): Promise<string | null>
   setMode(tabId: string, mode: PermissionMode): Promise<void>
   /** Stops one subagent of a tab; the chat itself keeps going. */
   stopAgent(tabId: string, toolUseId: string): Promise<void>

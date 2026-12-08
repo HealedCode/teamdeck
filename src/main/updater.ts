@@ -30,7 +30,9 @@ export function startUpdater(notify: (state: UpdateState) => void): void {
   if (!app.isPackaged || process.platform === 'darwin') return
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
-  autoUpdater.on('update-available', (info) => notify({ status: 'downloading', version: info.version }))
+  autoUpdater.on('update-available', (info) =>
+    notify({ status: 'downloading', version: info.version })
+  )
   autoUpdater.on('update-downloaded', (info) => notify({ status: 'ready', version: info.version }))
   autoUpdater.on('error', (err) => console.error('[updater]', err?.message ?? err))
   started = true
