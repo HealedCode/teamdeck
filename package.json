@@ -1,6 +1,6 @@
 {
   "name": "teamdeck",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Desktop chat app for Claude Code that routes every session through the teamclaude subscription pool",
   "main": "./out/main/index.js",
   "author": "HealedCode",
