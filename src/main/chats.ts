@@ -287,7 +287,7 @@ export function chatToolsServer(
           project: z
             .string()
             .optional()
-            .describe('Only chats whose project folder path contains this text, e.g. "forge"'),
+            .describe('Only chats whose project folder path contains this text, e.g. "my-app"'),
           limit: z.number().int().min(1).max(100).optional().describe('How many chats, default 30')
         },
         async ({ project, limit }) => {
