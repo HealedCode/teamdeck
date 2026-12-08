@@ -1,11 +1,22 @@
 import type { ChatItem, ImageAttachment } from './types'
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** One-line description of a tool call for its collapsed card. */
+export function toolSummary(name: string, input: any): string {
+  if (!input || typeof input !== 'object') return ''
+  const pick =
+    input.command ?? input.file_path ?? input.notebook_path ?? input.pattern ?? input.url ?? input.query ?? input.description ?? input.prompt
+  if (typeof pick === 'string') return pick.split('\n')[0].slice(0, 160)
+  const first = Object.values(input).find((v) => typeof v === 'string') as string | undefined
+  return first ? first.split('\n')[0].slice(0, 160) : name
+}
+
 let counter = 0
 export const uid = (): string => `i${Date.now().toString(36)}${(counter++).toString(36)}`
 
 const MAX_RESULT_CHARS = 20000
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 function resultText(content: any): string {
   let text: string
   if (typeof content === 'string') text = content
@@ -15,6 +26,29 @@ function resultText(content: any): string {
       .join('\n')
   else text = content == null ? '' : JSON.stringify(content)
   return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n… (truncated)` : text
+}
+
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g
+
+/** Terminal colour codes out, for showing command output as plain text. */
+export const stripAnsi = (text: string): string => text.replace(ANSI, '')
+
+/** What a transcript keeps of a slash command: the command the person typed, or its output. */
+function slashCommand(text: string): ChatItem | null {
+  const t = text.trimStart()
+  const out = /^<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>/.exec(t)
+  if (out) {
+    const body = stripAnsi(out[2]).trim()
+    return body ? { kind: 'notice', id: uid(), text: body, tone: out[1] === 'stderr' ? 'warning' : 'command' } : null
+  }
+  const name = /<command-name>([\s\S]*?)<\/command-name>/.exec(t)
+  if (name) {
+    const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1]?.trim()
+    const cmd = name[1].trim()
+    return { kind: 'user', id: uid(), text: `${cmd.startsWith('/') ? cmd : `/${cmd}`}${args ? ` ${args}` : ''}`, images: [] }
+  }
+  return null
 }
 
 /** Tag of the text block that carries a chat attached with the @ picker. */
@@ -59,7 +93,10 @@ export function contentToItems(role: 'user' | 'assistant', content: any): ChatIt
   const refs: string[] = []
   for (const b of blocks) {
     const refTitle = b.type === 'text' && b.text ? chatRefTitle(b.text) : null
-    if (refTitle !== null) {
+    const command = b.type === 'text' && b.text ? slashCommand(b.text) : null
+    if (command) {
+      out.push(command)
+    } else if (refTitle !== null) {
       refs.push(refTitle)
     } else if (b.type === 'tool_result') {
       out.push({ kind: 'tool', id: b.tool_use_id, name: '', input: undefined, result: resultText(b.content), isError: !!b.is_error })

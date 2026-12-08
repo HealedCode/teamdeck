@@ -3,7 +3,22 @@ import electronUpdater from 'electron-updater'
 import type { UpdateState } from '../shared/types'
 
 const { autoUpdater } = electronUpdater
-const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
+const CHECK_EVERY_MS = 30 * 60 * 1000
+/** A focus check is skipped when the last check was this recent. */
+const FOCUS_GAP_MS = 5 * 60 * 1000
+
+let started = false
+let lastCheck = 0
+
+function check(): void {
+  lastCheck = Date.now()
+  autoUpdater.checkForUpdates().catch((err) => console.error('[updater]', err?.message ?? err))
+}
+
+/** Called when the window gets focus: picks up a release without waiting for the timer. */
+export function checkOnFocus(): void {
+  if (started && Date.now() - lastCheck > FOCUS_GAP_MS) check()
+}
 
 /**
  * Checks GitHub Releases in the background and downloads new versions. The update
@@ -17,9 +32,7 @@ export function startUpdater(notify: (state: UpdateState) => void): void {
   autoUpdater.on('update-available', (info) => notify({ status: 'downloading', version: info.version }))
   autoUpdater.on('update-downloaded', (info) => notify({ status: 'ready', version: info.version }))
   autoUpdater.on('error', (err) => console.error('[updater]', err?.message ?? err))
-  const check = (): void => {
-    autoUpdater.checkForUpdates().catch((err) => console.error('[updater]', err?.message ?? err))
-  }
+  started = true
   check()
   setInterval(check, CHECK_EVERY_MS)
 }

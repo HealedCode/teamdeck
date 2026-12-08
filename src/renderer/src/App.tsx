@@ -113,7 +113,8 @@ function App(): React.JSX.Element {
           permissions: [],
           mode,
           modelChoice: model,
-          effortChoice: effort
+          effortChoice: effort,
+          agents: {}
         }
       })
     } catch (err) {
@@ -197,6 +198,14 @@ function App(): React.JSX.Element {
           <>
             <div className="chat-header">
               <span className="mono muted">{shortPath(active.cwd)}</span>
+              {(() => {
+                const busy = Object.values(active.agents).filter((a) => a.status === 'running').length
+                return busy > 0 ? (
+                  <span className="badge agents-badge" title="Subagents Claude started that are still working">
+                    <span className="tool-dot running" /> {busy} {busy === 1 ? 'agent' : 'agents'} working
+                  </span>
+                ) : null
+              })()}
               <ModelMenu
                 catalog={catalog}
                 model={active.modelChoice}

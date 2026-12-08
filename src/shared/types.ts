@@ -58,6 +58,12 @@ export interface ChatListing extends SessionSummary {
   project: string
 }
 
+/** A sidebar search result. */
+export interface ChatHit extends ChatListing {
+  /** Text around the match when the message text was searched; null for a title match. */
+  snippet: string | null
+}
+
 export interface ImageAttachment {
   mediaType: string
   /** Base64 without the data: prefix. */
@@ -78,6 +84,10 @@ export type ChatItem =
     }
   | { kind: 'result'; id: string; ok: boolean; durationMs: number; turns: number; text?: string }
   | { kind: 'error'; id: string; text: string }
+  /** Output of a slash command, or a note from Claude Code such as "conversation compacted". */
+  | { kind: 'notice'; id: string; text: string; tone: NoticeTone; title?: string }
+
+export type NoticeTone = 'command' | 'info' | 'warning'
 
 export interface PermissionRequest {
   requestId: string
@@ -99,8 +109,37 @@ export type TabEvent =
   | { type: 'session'; sessionId: string; model?: string }
   | { type: 'permission'; request: PermissionRequest }
   | { type: 'permission-resolved'; requestId: string }
+  | { type: 'agent'; toolUseId: string; patch: AgentPatch }
 
 export type TabStatus = 'idle' | 'running' | 'error' | 'closed'
+
+export type AgentStatus = 'running' | 'done' | 'failed' | 'stopped'
+
+/** One thing a subagent did: a tool call or a bit of what it said. */
+export type AgentStep =
+  | { kind: 'tool'; id: string; name: string; summary: string; state: 'running' | 'done' | 'error' }
+  | { kind: 'text'; id: string; text: string }
+
+/** A subagent Claude started with the Agent tool, keyed by that tool call's id. */
+export interface AgentInfo {
+  status: AgentStatus
+  description: string
+  /** e.g. "general-purpose", "Explore". */
+  agentType: string | null
+  toolUses: number
+  tokens: number
+  durationMs: number
+  /** Short line on what it is doing now, or its final summary. */
+  activity: string | null
+  error: string | null
+  steps: AgentStep[]
+}
+
+/** Changes to one agent. Steps are appended; stepDone marks a tool step finished. */
+export type AgentPatch = Partial<Omit<AgentInfo, 'steps'>> & {
+  steps?: AgentStep[]
+  stepDone?: { id: string; isError: boolean }
+}
 
 export interface StartTabArgs {
   cwd: string
@@ -136,7 +175,10 @@ export interface DeckApi {
   openProject(): Promise<string | null>
   /** Removes a folder from the list. Its sessions stay on disk. */
   removeProject(path: string): Promise<void>
-  listSessions(dir: string): Promise<SessionSummary[]>
+  /** Chats of one project, newest first: the newest 30, or all with all = true. */
+  listSessions(dir: string, all?: boolean): Promise<SessionSummary[]>
+  /** Sidebar search over every project: titles only, or the message text too. */
+  searchChats(query: string, inMessages: boolean): Promise<ChatHit[]>
   history(sessionId: string, dir: string): Promise<ChatItem[]>
   /** Chats from every project, newest first, for the @ picker. */
   listAllChats(): Promise<ChatListing[]>

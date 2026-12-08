@@ -3,7 +3,7 @@ import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
 import { basename } from 'path'
 import { z } from 'zod'
 import { CHAT_REF_TAG, isInjected } from '../shared/items'
-import type { ChatListing, ChatRef } from '../shared/types'
+import type { ChatHit, ChatListing, ChatRef } from '../shared/types'
 
 /**
  * Read-only access to the other Claude Code chats on this computer: the transcripts in
@@ -29,14 +29,87 @@ async function sessions(): Promise<SDKSessionInfo[]> {
 const titleOf = (s: SDKSessionInfo): string => s.customTitle || s.summary || s.firstPrompt || s.sessionId
 const projectOf = (s: SDKSessionInfo): string => (s.cwd ? basename(s.cwd) || s.cwd : 'unknown')
 
+const listing = (s: SDKSessionInfo): ChatListing => ({
+  sessionId: s.sessionId,
+  title: titleOf(s),
+  lastModified: s.lastModified,
+  cwd: s.cwd ?? null,
+  project: projectOf(s)
+})
+
 export async function listChats(limit = 200): Promise<ChatListing[]> {
-  return (await sessions()).slice(0, limit).map((s) => ({
-    sessionId: s.sessionId,
-    title: titleOf(s),
-    lastModified: s.lastModified,
-    cwd: s.cwd ?? null,
-    project: projectOf(s)
-  }))
+  return (await sessions()).slice(0, limit).map(listing)
+}
+
+const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
+
+/**
+ * Chats whose text contains every word, newest first, with a snippet around the first one.
+ * Only the newest SEARCH_LIMIT chats are read, so a search stays quick on a long history.
+ */
+async function matchText(
+  list: SDKSessionInfo[],
+  query: string,
+  limit: number,
+  around: number,
+  withTools = true
+): Promise<{ s: SDKSessionInfo; snippet: string }[]> {
+  const ws = words(query)
+  const hits: { s: SDKSessionInfo; snippet: string }[] = []
+  if (!ws.length) return hits
+  for (const s of list.slice(0, SEARCH_LIMIT)) {
+    const body = `${titleOf(s)}\n${await transcript(s, withTools)}`
+    const lower = lowerText(`${s.sessionId}:${withTools}`, s.lastModified, body)
+    if (!ws.every((w) => lower.includes(w))) continue
+    const at = lower.indexOf(ws[0])
+    const piece = body
+      .slice(Math.max(0, at - around), at + around * 2)
+      .replace(/## (Person|Claude)\n/g, '')
+      .replace(/<\/?[a-z][\w-]*(\s[^>]*)?>/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    hits.push({ s, snippet: piece })
+    if (hits.length >= limit) break
+  }
+  return hits
+}
+
+const lowerCache = new Map<string, { mtime: number; text: string }>()
+function lowerText(cacheKey: string, mtime: number, body: string): string {
+  const hit = lowerCache.get(cacheKey)
+  if (hit && hit.mtime === mtime) return hit.text
+  const text = body.toLowerCase()
+  lowerCache.set(cacheKey, { mtime, text })
+  return text
+}
+
+/**
+ * Reads the newest chats into memory once, a while after start, so the first search in the
+ * sidebar does not wait for the disk. One chat at a time, with pauses, to stay out of the way.
+ */
+export async function warmChatCache(): Promise<void> {
+  for (const s of (await sessions()).slice(0, SEARCH_LIMIT)) {
+    const body = `${titleOf(s)}\n${await transcript(s, false)}`
+    lowerText(`${s.sessionId}:false`, s.lastModified, body)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+/** Sidebar search: titles and project folders only (instant), or the text of the messages too. */
+export async function searchChats(query: string, inMessages: boolean): Promise<ChatHit[]> {
+  const ws = words(query)
+  if (!ws.length) return []
+  const list = await sessions()
+  if (!inMessages) {
+    return list
+      .filter((s) => {
+        const hay = `${titleOf(s)} ${s.cwd ?? ''}`.toLowerCase()
+        return ws.every((w) => hay.includes(w))
+      })
+      .slice(0, 50)
+      .map((s) => ({ ...listing(s), snippet: null }))
+  }
+  return (await matchText(list, query, 30, 60, false)).map(({ s, snippet }) => ({ ...listing(s), snippet }))
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -180,18 +253,11 @@ export function chatToolsServer(currentSession: () => string | null): ReturnType
           limit: z.number().int().min(1).max(30).optional().describe('How many chats, default 10')
         },
         async ({ query, project, limit }) => {
-          const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-          const hits: string[] = []
-          for (const s of (await others(project)).slice(0, SEARCH_LIMIT)) {
-            const body = `${titleOf(s)}\n${await transcript(s)}`
-            const lower = body.toLowerCase()
-            if (!words.every((w) => lower.includes(w))) continue
-            const at = lower.indexOf(words[0])
-            const snippet = body.slice(Math.max(0, at - 200), at + 300).replace(/\s+/g, ' ')
-            hits.push(`- ${titleOf(s)}\n  chat_id: ${s.sessionId} · ${s.cwd ?? 'unknown'} · ${new Date(s.lastModified).toISOString()}\n  …${snippet}…`)
-            if (hits.length >= (limit ?? 10)) break
-          }
-          return text(hits.length ? hits.join('\n') : `No chat contains all of: ${words.join(', ')}`)
+          const hits = await matchText(await others(project), query, limit ?? 10, 200)
+          const lines = hits.map(
+            ({ s, snippet }) => `- ${titleOf(s)}\n  chat_id: ${s.sessionId} · ${s.cwd ?? 'unknown'} · ${new Date(s.lastModified).toISOString()}\n  …${snippet}…`
+          )
+          return text(lines.length ? lines.join('\n') : `No chat contains all of: ${words(query).join(', ')}`)
         },
         { annotations: { readOnlyHint: true } }
       ),

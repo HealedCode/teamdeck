@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { ChatItem, PermissionRequest } from '../../../shared/types'
+import type { AgentInfo, ChatItem, PermissionRequest } from '../../../shared/types'
 import type { TabState } from '../state'
 import { imageSrc, toolSummary } from '../util'
+import { AgentCard } from './AgentCard'
 
 const md = (text: string): React.JSX.Element => (
   <Markdown remarkPlugins={[remarkGfm]} components={{ a: (p) => <a {...p} target="_blank" rel="noreferrer" /> }}>
@@ -38,7 +39,15 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }): Reac
   )
 }
 
-function Row({ item, onZoom }: { item: ChatItem; onZoom: (src: string) => void }): React.JSX.Element | null {
+function Row({
+  item,
+  onZoom,
+  agents
+}: {
+  item: ChatItem
+  onZoom: (src: string) => void
+  agents: Record<string, AgentInfo>
+}): React.JSX.Element | null {
   switch (item.kind) {
     case 'user':
       return (
@@ -66,7 +75,7 @@ function Row({ item, onZoom }: { item: ChatItem; onZoom: (src: string) => void }
     case 'text':
       return <div className="msg assistant markdown">{md(item.text)}</div>
     case 'tool':
-      return <ToolCard item={item} />
+      return agents[item.id] ? <AgentCard item={item} agent={agents[item.id]} /> : <ToolCard item={item} />
     case 'result':
       return (
         <div className={`turn-end ${item.ok ? '' : 'bad'}`}>
@@ -78,6 +87,15 @@ function Row({ item, onZoom }: { item: ChatItem; onZoom: (src: string) => void }
       )
     case 'error':
       return <div className="notice danger">{item.text}</div>
+    case 'notice':
+      return item.tone === 'command' ? (
+        <div className="cmd-output">
+          <div className="cmd-output-label">{item.title ?? 'Command output'}</div>
+          <pre>{item.text}</pre>
+        </div>
+      ) : (
+        <div className={`chat-note ${item.tone}`}>{item.text}</div>
+      )
   }
 }
 
@@ -142,7 +160,7 @@ export function ChatView({ tab }: { tab: TabState }): React.JSX.Element {
           </div>
         )}
         {tab.items.map((item) => (
-          <Row key={item.id} item={item} onZoom={setZoom} />
+          <Row key={item.id} item={item} onZoom={setZoom} agents={tab.agents} />
         ))}
         {tab.draft && <div className="msg assistant markdown streaming">{md(tab.draft)}</div>}
         {tab.status === 'running' && !tab.draft && tab.permissions.length === 0 && (

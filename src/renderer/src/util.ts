@@ -2,15 +2,7 @@ import type { ImageAttachment } from '../../shared/types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** One-line description of a tool call for its collapsed card. */
-export function toolSummary(name: string, input: any): string {
-  if (!input || typeof input !== 'object') return ''
-  const pick =
-    input.command ?? input.file_path ?? input.notebook_path ?? input.pattern ?? input.url ?? input.query ?? input.description ?? input.prompt
-  if (typeof pick === 'string') return pick.split('\n')[0].slice(0, 160)
-  const first = Object.values(input).find((v) => typeof v === 'string') as string | undefined
-  return first ? first.split('\n')[0].slice(0, 160) : name
-}
+export { toolSummary } from '../../shared/items'
 
 export function shortPath(p: string): string {
   const parts = p.split(/[\\/]/).filter(Boolean)

@@ -1,7 +1,10 @@
 import { query, listSessions, getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
 import type { Query, SDKMessage, SDKUserMessage, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
-import { contentToItems, mergeItems, uid } from '../shared/items'
+import { contentToItems, mergeItems, stripAnsi, toolSummary, uid } from '../shared/items'
 import type {
+  AgentPatch,
+  AgentStatus,
+  AgentStep,
   ChatItem,
   ChatRef,
   Effort,
@@ -31,6 +34,19 @@ export function claudeExecutable(): string | undefined {
 }
 
 type Emit = (tabId: string, event: TabEvent) => void
+
+/** The tool that starts a subagent; "Task" is its former name. */
+const AGENT_TOOLS = new Set(['Agent', 'Task'])
+
+const TASK_STATUS: Record<string, AgentStatus | undefined> = {
+  pending: 'running',
+  running: 'running',
+  paused: 'running',
+  completed: 'done',
+  failed: 'failed',
+  killed: 'stopped',
+  stopped: 'stopped'
+}
 
 /** The model menu's "default" entry means: let Claude Code choose. */
 const modelOption = (model: string): string | undefined => (model && model !== 'default' ? model : undefined)
@@ -103,6 +119,7 @@ class Tab {
   }
 
   async send(text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void> {
+    this.lastCommand = /^\/\S+/.exec(text.trim())?.[0] ?? null
     this.emit(this.id, { type: 'items', items: [{ kind: 'user', id: uid(), text, images, refs: refs.map((r) => r.title) }] })
     this.emit(this.id, { type: 'status', status: 'running' })
     const content: any[] = images.map((img) => ({
@@ -187,6 +204,103 @@ class Tab {
     this.emit(this.id, { type: 'status', status: 'closed' })
   }
 
+  // Subagents. Each Agent tool call in the main conversation gets one card; an agent that
+  // starts its own agents folds their steps into that card.
+
+  /** Agent tool call id (at any depth) → id of the top-level agent card it belongs to. */
+  private agentRoot = new Map<string, string>()
+  /** Agents Claude Code reports as tasks; they finish with a task event, not their tool result. */
+  private tracked = new Set<string>()
+  /** Task id → agent card id; task_updated carries only the task id. */
+  private taskAgent = new Map<string, string>()
+
+  private agent(toolUseId: string, patch: AgentPatch): void {
+    this.emit(this.id, { type: 'agent', toolUseId, patch })
+  }
+
+  private noteAgentCalls(content: any): void {
+    for (const b of Array.isArray(content) ? content : []) {
+      if (b?.type !== 'tool_use' || !AGENT_TOOLS.has(b.name)) continue
+      this.agentRoot.set(b.id, b.id)
+      this.agent(b.id, {
+        status: 'running',
+        description: String(b.input?.description ?? ''),
+        agentType: b.input?.subagent_type ? String(b.input.subagent_type) : null,
+        activity: 'Starting…'
+      })
+    }
+  }
+
+  private agentSteps(parentId: string, content: any): void {
+    const root = this.agentRoot.get(parentId) ?? parentId
+    if (!this.agentRoot.has(root)) return
+    const steps: AgentStep[] = []
+    for (const b of Array.isArray(content) ? content : []) {
+      if (b?.type === 'tool_use') {
+        if (AGENT_TOOLS.has(b.name)) this.agentRoot.set(b.id, root)
+        steps.push({ kind: 'tool', id: b.id, name: b.name, summary: toolSummary(b.name, b.input), state: 'running' })
+      } else if (b?.type === 'text' && b.text?.trim()) {
+        steps.push({ kind: 'text', id: uid(), text: b.text.trim().slice(0, 600) })
+      }
+    }
+    if (!steps.length) return
+    const last = steps[steps.length - 1]
+    this.agent(root, { steps, activity: last.kind === 'tool' ? `${last.name}: ${last.summary}` : last.text.split('\n')[0].slice(0, 160) })
+  }
+
+  private agentResults(parentId: string, content: any): void {
+    const root = this.agentRoot.get(parentId) ?? parentId
+    if (!this.agentRoot.has(root)) return
+    for (const b of Array.isArray(content) ? content : []) {
+      if (b?.type === 'tool_result') this.agent(root, { stepDone: { id: b.tool_use_id, isError: !!b.is_error } })
+    }
+  }
+
+  private agentTask(msg: any): void {
+    const id: string | undefined = msg.tool_use_id ?? this.taskAgent.get(msg.task_id)
+    // Only top-level agent cards; background shell tasks and nested agents have none.
+    if (!id || this.agentRoot.get(id) !== id) return
+    if (msg.task_id) this.taskAgent.set(msg.task_id, id)
+    this.tracked.add(id)
+    const usage = msg.usage
+      ? { toolUses: msg.usage.tool_uses ?? 0, tokens: msg.usage.total_tokens ?? 0, durationMs: msg.usage.duration_ms ?? 0 }
+      : {}
+    switch (msg.subtype) {
+      case 'task_started':
+        this.agent(id, {
+          status: 'running',
+          ...(msg.description ? { description: String(msg.description) } : {}),
+          ...(msg.subagent_type ? { agentType: String(msg.subagent_type) } : {})
+        })
+        return
+      case 'task_progress':
+        this.agent(id, {
+          ...usage,
+          ...(msg.summary ? { activity: String(msg.summary) } : msg.last_tool_name ? { activity: `Using ${msg.last_tool_name}` } : {})
+        })
+        return
+      case 'task_updated': {
+        const status = TASK_STATUS[msg.patch?.status as string]
+        this.agent(id, { ...(status ? { status } : {}), ...(msg.patch?.error ? { error: String(msg.patch.error) } : {}) })
+        return
+      }
+      case 'task_notification':
+        this.agent(id, {
+          status: TASK_STATUS[msg.status as string] ?? 'done',
+          ...usage,
+          ...(msg.summary ? { activity: String(msg.summary) } : {})
+        })
+        return
+    }
+  }
+
+  /** The slash command just sent, e.g. "/cost", to title its output. */
+  private lastCommand: string | null = null
+
+  private notice(text: string, tone: 'command' | 'info' | 'warning', title?: string): void {
+    this.emit(this.id, { type: 'items', items: [{ kind: 'notice', id: uid(), text, tone, title }] })
+  }
+
   private setDraft(text: string): void {
     this.draft = text
     this.emit(this.id, { type: 'draft', text })
@@ -200,7 +314,25 @@ class Tab {
           this.sessionId = msg.session_id
           if (this.q) void refreshCatalog(this.q)
           this.emit(this.id, { type: 'session', sessionId: msg.session_id, model: msg.model })
+        } else if (msg.subtype === 'local_command_output') {
+          const text = stripAnsi(String(msg.content ?? '')).trim()
+          if (text) this.notice(text, 'command')
+        } else if (msg.subtype === 'compact_boundary') {
+          const m = msg.compact_metadata ?? {}
+          const sizes = m.pre_tokens ? ` (${Math.round(m.pre_tokens / 1000)}k → ${m.post_tokens ? `${Math.round(m.post_tokens / 1000)}k` : 'summary'} tokens)` : ''
+          this.notice(`Conversation compacted${m.trigger === 'auto' ? ' automatically' : ''}${sizes}. Claude keeps a summary of the earlier part.`, 'info')
+        } else if (msg.subtype === 'informational' && msg.level !== 'info' && msg.content) {
+          this.notice(stripAnsi(String(msg.content)), msg.level === 'warning' ? 'warning' : 'info')
+        } else if (typeof msg.subtype === 'string' && msg.subtype.startsWith('task_')) {
+          this.agentTask(msg)
         }
+        return
+      case 'conversation_reset':
+        if (msg.new_conversation_id) {
+          this.sessionId = msg.new_conversation_id
+          this.emit(this.id, { type: 'session', sessionId: msg.new_conversation_id })
+        }
+        this.notice('Conversation cleared. Claude starts from here without the earlier messages.', 'info')
         return
       case 'stream_event': {
         if (msg.parent_tool_use_id) return
@@ -210,15 +342,42 @@ class Tab {
         return
       }
       case 'assistant':
-        if (msg.parent_tool_use_id) return
+        if (msg.parent_tool_use_id) {
+          this.agentSteps(msg.parent_tool_use_id, msg.message?.content)
+          return
+        }
         this.setDraft('')
+        // Claude Code answers local commands (/cost, /usage…) itself, as a "<synthetic>" message.
+        if (msg.message?.model === '<synthetic>') {
+          const content = msg.message?.content
+          const text = stripAnsi(
+            (Array.isArray(content) ? content : [])
+              .filter((b: any) => b?.type === 'text')
+              .map((b: any) => b.text)
+              .join('\n')
+          ).trim()
+          if (text) this.notice(text, this.lastCommand ? 'command' : 'info', this.lastCommand ? `Output of ${this.lastCommand}` : undefined)
+          this.lastCommand = null
+          return
+        }
+        this.noteAgentCalls(msg.message?.content)
         this.emit(this.id, { type: 'items', items: contentToItems('assistant', msg.message?.content) })
         return
       case 'user': {
-        if (msg.parent_tool_use_id) return
+        if (msg.parent_tool_use_id) {
+          this.agentResults(msg.parent_tool_use_id, msg.message?.content)
+          return
+        }
         // Only tool results: the person's own turns were already shown when sent.
         const rows = contentToItems('user', msg.message?.content).filter((r) => r.kind === 'tool')
         if (rows.length) this.emit(this.id, { type: 'items', items: rows })
+        for (const r of rows) {
+          // An agent Claude Code tracks as a task reports its own end (a background one long after
+          // its tool call returns); for any other, the returned tool call is the end.
+          if (r.kind === 'tool' && this.agentRoot.get(r.id) === r.id && !this.tracked.has(r.id)) {
+            this.agent(r.id, { status: r.isError ? 'failed' : 'done' })
+          }
+        }
         return
       }
       case 'result': {
@@ -289,8 +448,8 @@ export class SessionManager {
   }
 }
 
-export async function summaries(dir: string): Promise<SessionSummary[]> {
-  const list = await listSessions({ dir, limit: 30, includeWorktrees: false })
+export async function summaries(dir: string, all = false): Promise<SessionSummary[]> {
+  const list = await listSessions({ dir, limit: all ? undefined : 30, includeWorktrees: false })
   return list.map((s) => ({
     sessionId: s.sessionId,
     title: s.customTitle || s.summary || s.firstPrompt || s.sessionId,

@@ -12,12 +12,12 @@ import type {
   TabEvent
 } from '../shared/types'
 import { captureScreenshot } from './screenshot'
-import { listChats } from './chats'
+import { listChats, searchChats, warmChatCache } from './chats'
 import { addProject, listProjects, removeProject } from './projects'
 import { DASHBOARD_URL, getProxyStatus, proxiedEnv } from './proxy'
 import { SessionManager, claudeExecutable, history, summaries } from './sessions'
 import { getCatalog, onCatalog, probeCatalog } from './catalog'
-import { installUpdate, startUpdater } from './updater'
+import { checkOnFocus, installUpdate, startUpdater } from './updater'
 
 // A dev build runs beside the installed app; separate data keeps their storage locks apart.
 if (is.dev) app.setPath('userData', `${app.getPath('userData')}-dev`)
@@ -50,6 +50,7 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => (mainWindow = null))
+  mainWindow.on('focus', () => checkOnFocus())
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
@@ -79,7 +80,8 @@ function registerIpc(): void {
     return path
   })
   ipcMain.handle('projects:remove', (_e, path: string) => removeProject(path))
-  ipcMain.handle('sessions:list', (_e, dir: string) => summaries(dir))
+  ipcMain.handle('sessions:list', (_e, dir: string, all?: boolean) => summaries(dir, all))
+  ipcMain.handle('chats:search', (_e, query: string, inMessages: boolean) => searchChats(query, inMessages))
   ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string) => history(sessionId, dir))
   ipcMain.handle('chats:all', () => listChats())
   ipcMain.handle('tab:start', async (_e, args: StartTabArgs) => {
@@ -110,6 +112,7 @@ app.whenReady().then(() => {
   createWindow()
   startUpdater((state) => mainWindow?.webContents.send('app:update', state))
   onCatalog((catalog) => mainWindow?.webContents.send('catalog', catalog))
+  setTimeout(() => void warmChatCache().catch(() => {}), 15_000)
   // Fill the model menu and "/" hints before the first chat; only through the pool.
   void getProxyStatus().then((s) => {
     if (s.online) void probeCatalog(proxiedEnv(), claudeExecutable())

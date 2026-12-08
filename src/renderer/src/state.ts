@@ -1,5 +1,5 @@
 import { mergeItems } from '../../shared/items'
-import type { ChatItem, Effort, PermissionMode, PermissionRequest, TabEvent, TabStatus } from '../../shared/types'
+import type { AgentInfo, AgentPatch, ChatItem, Effort, PermissionMode, PermissionRequest, TabEvent, TabStatus } from '../../shared/types'
 
 export interface TabState {
   id: string
@@ -15,6 +15,38 @@ export interface TabState {
   /** Model menu value for this tab. */
   modelChoice: string
   effortChoice: Effort
+  /** Subagents of this tab, by the id of the Agent tool call that started them. */
+  agents: Record<string, AgentInfo>
+}
+
+const MAX_AGENT_STEPS = 300
+
+const NEW_AGENT: AgentInfo = {
+  status: 'running',
+  description: '',
+  agentType: null,
+  toolUses: 0,
+  tokens: 0,
+  durationMs: 0,
+  activity: null,
+  error: null,
+  steps: []
+}
+
+function applyAgent(prev: AgentInfo | undefined, patch: AgentPatch): AgentInfo {
+  const { steps, stepDone, ...fields } = patch
+  const base = prev ?? NEW_AGENT
+  let nextSteps = steps ? [...base.steps, ...steps].slice(-MAX_AGENT_STEPS) : base.steps
+  if (stepDone) {
+    nextSteps = nextSteps.map((s) =>
+      s.kind === 'tool' && s.id === stepDone.id ? { ...s, state: stepDone.isError ? ('error' as const) : ('done' as const) } : s
+    )
+  }
+  // Tool uses counted from the steps until Claude Code reports its own count.
+  const counted = nextSteps.filter((s) => s.kind === 'tool').length
+  const next = { ...base, ...fields, steps: nextSteps }
+  if (fields.toolUses === undefined && next.toolUses < counted) next.toolUses = counted
+  return next
 }
 
 export interface DeckState {
@@ -45,6 +77,8 @@ function applyEvent(tab: TabState, event: TabEvent): TabState {
       return { ...tab, sessionId: event.sessionId, model: event.model ?? tab.model }
     case 'permission':
       return { ...tab, permissions: [...tab.permissions, event.request] }
+    case 'agent':
+      return { ...tab, agents: { ...tab.agents, [event.toolUseId]: applyAgent(tab.agents[event.toolUseId], event.patch) } }
     case 'permission-resolved':
       return { ...tab, permissions: tab.permissions.filter((p) => p.requestId !== event.requestId) }
   }
