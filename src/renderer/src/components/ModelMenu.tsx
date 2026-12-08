@@ -83,7 +83,7 @@ export function ModelMenu({
   }
 
   return (
-    <div className={`model-menu mode-menu ${open ? 'open' : ''}`} ref={box}>
+    <div className={`select model-menu mode-menu ${open ? 'open' : ''}`} ref={box}>
       <button
         type="button"
         className="select-btn"

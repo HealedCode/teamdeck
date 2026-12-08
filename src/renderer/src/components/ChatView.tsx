@@ -65,13 +65,13 @@ function ThinkingRow({ text }: { text: string }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const first = text.trim().split('\n')[0].slice(0, 120)
   return (
-    <div className={`thinking ${open ? 'open' : ''}`}>
-      <button className="thinking-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+    <div className={`think-row ${open ? 'open' : ''}`}>
+      <button className="think-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="chevron">{open ? '▾' : '▸'}</span>
-        <span className="thinking-label">Thinking</span>
-        {!open && <span className="thinking-first">{first}</span>}
+        <span className="think-label">Thinking</span>
+        {!open && <span className="think-first">{first}</span>}
       </button>
-      {open && <div className="thinking-text">{text}</div>}
+      {open && <div className="think-text">{text}</div>}
     </div>
   )
 }

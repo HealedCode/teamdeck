@@ -5,6 +5,7 @@ import { basename, resolve } from 'path'
 import { z } from 'zod'
 import { CHAT_REF_TAG, isInjected } from '../shared/items'
 import { allSessions } from './sessionIndex'
+import { searchText, warmSearch } from './searchIndex'
 import { getMeta } from './chatMeta'
 import { tuckedAway } from './chatStore'
 import type { ChatHit, ChatListing, ChatRef } from '../shared/types'
@@ -15,8 +16,6 @@ import type { ChatHit, ChatListing, ChatRef } from '../shared/types'
  * @ picker that attaches another chat to a message.
  */
 
-/** Only the newest chats are searched, so a search stays fast on a long history. */
-const SEARCH_LIMIT = 300
 const ATTACH_CHARS = 12000
 const READ_CHARS = 20000
 
@@ -56,58 +55,6 @@ export async function listChats(limit = 200): Promise<ChatListing[]> {
 
 const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
 
-/**
- * Chats whose text contains every word, newest first, with a snippet around the first one.
- * Only the newest SEARCH_LIMIT chats are read, so a search stays quick on a long history.
- */
-async function matchText(
-  list: SDKSessionInfo[],
-  query: string,
-  limit: number,
-  around: number,
-  withTools = true
-): Promise<{ s: SDKSessionInfo; snippet: string }[]> {
-  const ws = words(query)
-  const hits: { s: SDKSessionInfo; snippet: string }[] = []
-  if (!ws.length) return hits
-  for (const s of list.slice(0, SEARCH_LIMIT)) {
-    const body = `${titleOf(s)}\n${await transcript(s, withTools)}`
-    const lower = lowerText(`${s.sessionId}:${withTools}`, s.lastModified, body)
-    if (!ws.every((w) => lower.includes(w))) continue
-    const at = lower.indexOf(ws[0])
-    const piece = body
-      .slice(Math.max(0, at - around), at + around * 2)
-      .replace(/## (Person|Claude)\n/g, '')
-      .replace(/<\/?[a-z][\w-]*(\s[^>]*)?>/gi, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-    hits.push({ s, snippet: piece })
-    if (hits.length >= limit) break
-  }
-  return hits
-}
-
-const lowerCache = new Map<string, { mtime: number; text: string }>()
-function lowerText(cacheKey: string, mtime: number, body: string): string {
-  const hit = lowerCache.get(cacheKey)
-  if (hit && hit.mtime === mtime) return hit.text
-  const text = body.toLowerCase()
-  lowerCache.set(cacheKey, { mtime, text })
-  return text
-}
-
-/**
- * Reads the newest chats into memory once, a while after start, so the first search in the
- * sidebar does not wait for the disk. One chat at a time, with pauses, to stay out of the way.
- */
-export async function warmChatCache(): Promise<void> {
-  for (const s of (await sessions()).slice(0, SEARCH_LIMIT)) {
-    const body = `${titleOf(s)}\n${await transcript(s, false)}`
-    lowerText(`${s.sessionId}:false`, s.lastModified, body)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-}
-
 /** Sidebar search: titles and project folders only (instant), or the text of the messages too. */
 export async function searchChats(
   query: string,
@@ -127,10 +74,15 @@ export async function searchChats(
       .slice(0, 50)
       .map((s) => ({ ...listing(s), snippet: null }))
   }
-  return (await matchText(list, query, 30, 60, false)).map(({ s, snippet }) => ({
+  return (await searchText(list, titleOf, query, 30, 60)).map(({ s, snippet }) => ({
     ...listing(s),
     snippet
   }))
+}
+
+/** Fills the search cache in the background a while after start, in the search thread. */
+export async function warmChatCache(): Promise<void> {
+  await warmSearch(await sessions(), titleOf)
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -147,7 +99,26 @@ interface Turn {
   parts: { text: string; tool: boolean }[]
 }
 
-const turnCache = new Map<string, { mtime: number; turns: Turn[] }>()
+/** A small cache that forgets the oldest entry past its size, so memory stays flat (PF5). */
+class Lru<V> {
+  private map = new Map<string, V>()
+  constructor(private readonly size: number) {}
+  get(key: string): V | undefined {
+    const v = this.map.get(key)
+    if (v !== undefined) {
+      this.map.delete(key)
+      this.map.set(key, v)
+    }
+    return v
+  }
+  set(key: string, v: V): void {
+    this.map.delete(key)
+    this.map.set(key, v)
+    if (this.map.size > this.size) this.map.delete(this.map.keys().next().value as string)
+  }
+}
+
+const turnCache = new Lru<{ mtime: number; turns: Turn[] }>(8)
 
 /** What the person wrote and what Claude answered, without tool output; one turn per speaker change. */
 async function turns(s: SDKSessionInfo): Promise<Turn[]> {
@@ -215,7 +186,7 @@ async function transcript(s: SDKSessionInfo, withTools = true): Promise<string> 
   return text
 }
 
-const textCache = new Map<string, { mtime: number; text: string }>()
+const textCache = new Lru<{ mtime: number; text: string }>(16)
 
 async function find(sessionId: string): Promise<SDKSessionInfo | undefined> {
   const id = sessionId.trim()
@@ -316,7 +287,7 @@ export function chatToolsServer(
           limit: z.number().int().min(1).max(30).optional().describe('How many chats, default 10')
         },
         async ({ query, project, limit }) => {
-          const hits = await matchText(await others(project), query, limit ?? 10, 200)
+          const hits = await searchText(await others(project), titleOf, query, limit ?? 10, 200)
           const lines = hits.map(
             ({ s, snippet }) =>
               `- ${titleOf(s)}\n  chat_id: ${s.sessionId} · ${s.cwd ?? 'unknown'} · ${new Date(s.lastModified).toISOString()}\n  …${snippet}…`

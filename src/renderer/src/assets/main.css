@@ -3683,22 +3683,6 @@ body.resizing {
   user-select: none;
 }
 
-/* Key hints under the composer (U24) */
-.composer-hints {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  padding: 6px 8px 0;
-  color: var(--muted);
-  font-size: 11.5px;
-  opacity: 0.8;
-}
-@media (max-width: 760px) {
-  .composer-hints {
-    display: none;
-  }
-}
-
 /* Start screen: new chat in a recent project (U30) */
 .welcome-new {
   display: flex;
@@ -3709,12 +3693,12 @@ body.resizing {
 }
 
 /* Thinking blocks (U22) */
-.thinking {
+.think-row {
   align-self: stretch;
   font-size: 13px;
   color: var(--muted);
 }
-.thinking-head {
+.think-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -3727,25 +3711,25 @@ body.resizing {
   text-align: left;
   cursor: pointer;
 }
-.thinking-head:hover {
+.think-head:hover {
   color: var(--text-2);
 }
-.thinking-head .chevron {
+.think-head .chevron {
   width: 10px;
   flex: none;
 }
-.thinking-label {
+.think-label {
   flex: none;
   font-weight: 600;
 }
-.thinking-first {
+.think-first {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-style: italic;
 }
-.thinking-text {
+.think-text {
   margin: 4px 0 2px 18px;
   padding-left: 12px;
   border-left: 2px solid var(--line-2);

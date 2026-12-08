@@ -92,6 +92,8 @@ export function Composer({
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 280)}px`
+    // A scrollbar only past the limit: at some zoom levels the height rounds a pixel short.
+    el.style.overflowY = el.scrollHeight > 281 ? 'auto' : 'hidden'
   }, [text])
 
   const addBlobs = async (blobs: Blob[]): Promise<void> => {
@@ -463,25 +465,6 @@ export function Composer({
           </button>
         )}
       </div>
-      {/* Keys under the field, so the placeholder stays short in a narrow window (U24). */}
-      {!disabled && (
-        <div className="composer-hints">
-          {running ? (
-            <>
-              <span>Enter sends now</span>
-              <span>clock queues for after</span>
-              <span>Esc stops</span>
-            </>
-          ) : (
-            <>
-              <span>/ commands</span>
-              <span>@ chats and files</span>
-              <span>Ctrl+V image</span>
-              <span>Shift+Enter new line</span>
-            </>
-          )}
-        </div>
-      )}
     </div>
   )
 }
