@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectInfo, SessionSummary } from '../../../shared/types'
 import { relativeTime } from '../util'
+import { ipcErrorText } from '../ipcError'
 import { JUNK_LABEL } from '../chatLabels'
 
 export type RowChange =
@@ -26,11 +27,6 @@ interface Props {
   /** Something changed on disk or in the marks; the lists reload. */
   onChanged: (change: RowChange) => void
 }
-
-const errorText = (err: unknown): string =>
-  err instanceof Error
-    ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-    : String(err)
 
 /** One chat in the sidebar, with a ⋯ menu (also on right-click) for everything you can do with it. */
 export function SessionRow({
@@ -82,7 +78,7 @@ export function SessionRow({
       if (!keepOpen) close()
       onChanged(change)
     } catch (err) {
-      setError(errorText(err))
+      setError(ipcErrorText(err))
       setMenu((m) => m ?? 'main')
     }
   }
@@ -107,7 +103,7 @@ export function SessionRow({
       close()
       onChanged({ kind: 'delete' })
     } catch (err) {
-      setError(errorText(err))
+      setError(ipcErrorText(err))
     }
   }
 

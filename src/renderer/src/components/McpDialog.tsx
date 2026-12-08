@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { McpServer } from '../../../shared/types'
+import { ipcErrorText } from '../ipcError'
 import { Toggle } from './Select'
 
 const STATUS: Record<McpServer['status'], string> = {
@@ -74,7 +75,7 @@ export function McpDialog({
       await run()
       setServers(await window.api.mcpStatus(tabId))
     } catch (err) {
-      setError(String(err).replace(/^Error: (Error invoking remote method '[^']+': )?/, ''))
+      setError(ipcErrorText(err))
     } finally {
       setBusy(null)
     }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { MemoryNote, MemoryPlace } from '../../../shared/types'
 import { confirmAsk } from '../dialogs'
+import { ipcErrorText } from '../ipcError'
 import { Select } from './Select'
 
 const TYPES = [
@@ -10,12 +11,6 @@ const TYPES = [
   { value: 'reference', label: 'Link or pointer' }
 ]
 const typeLabel = (t: string): string => TYPES.find((x) => x.value === t)?.label ?? t
-
-const errText = (err: unknown): string =>
-  String((err as Error)?.message ?? err).replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    ''
-  )
 
 /** One note: folded to its description, open as an editor. */
 function NoteCard({
@@ -42,7 +37,7 @@ function NoteCard({
       setTimeout(() => setSaved(false), 1500)
       onChanged()
     } catch (err) {
-      setError(errText(err))
+      setError(ipcErrorText(err))
     }
   }
 
@@ -58,7 +53,7 @@ function NoteCard({
       await window.api.memoryDelete(placeKey, note.file)
       onChanged()
     } catch (err) {
-      setError(errText(err))
+      setError(ipcErrorText(err))
     }
   }
 
@@ -128,7 +123,7 @@ function AddNote({
       setBody('')
       onAdded()
     } catch (err) {
-      setError(errText(err))
+      setError(ipcErrorText(err))
     }
   }
 
@@ -195,7 +190,7 @@ function ClaudeMdEditor({
         setFile(f)
         setText(f.text)
       })
-      .catch((err) => setError(errText(err)))
+      .catch((err) => setError(ipcErrorText(err)))
   }, [placeKey])
   useEffect(load, [load])
 
@@ -209,7 +204,7 @@ function ClaudeMdEditor({
       setSaved(true)
       setTimeout(() => setSaved(false), 1500)
     } catch (err) {
-      setError(errText(err))
+      setError(ipcErrorText(err))
     }
   }
 
