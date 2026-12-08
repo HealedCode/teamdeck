@@ -35,6 +35,17 @@ export function claudeExecutable(): string | undefined {
 
 type Emit = (tabId: string, event: TabEvent) => void
 
+/** First meaningful line of an agent's text, without Markdown marks, for its one-line status. */
+function plainLine(text: string): string {
+  const line =
+    text
+      .replace(/```[\s\S]*?(```|$)/g, ' ')
+      .split('\n')
+      .map((l) => l.replace(/[*_#>`]+/g, '').trim())
+      .find((l) => l.length > 2) ?? ''
+  return line.slice(0, 160)
+}
+
 /** The tool that starts a subagent; "Task" is its former name. */
 const AGENT_TOOLS = new Set(['Agent', 'Task'])
 
@@ -255,7 +266,7 @@ class Tab {
     }
     if (!steps.length) return
     const last = steps[steps.length - 1]
-    this.agent(root, { steps, activity: last.kind === 'tool' ? `${last.name}: ${last.summary}` : last.text.split('\n')[0].slice(0, 160) })
+    this.agent(root, { steps, activity: last.kind === 'tool' ? `${last.name}: ${last.summary}` : plainLine(last.text) })
   }
 
   private agentResults(parentId: string, content: any): void {
@@ -286,7 +297,7 @@ class Tab {
       case 'task_progress':
         this.agent(id, {
           ...usage,
-          ...(msg.summary ? { activity: String(msg.summary) } : msg.last_tool_name ? { activity: `Using ${msg.last_tool_name}` } : {})
+          ...(msg.summary ? { activity: plainLine(String(msg.summary)) } : msg.last_tool_name ? { activity: `Using ${msg.last_tool_name}` } : {})
         })
         return
       case 'task_updated': {
@@ -298,7 +309,7 @@ class Tab {
         this.agent(id, {
           status: TASK_STATUS[msg.status as string] ?? 'done',
           ...usage,
-          ...(msg.summary ? { activity: String(msg.summary) } : {})
+          ...(msg.summary ? { activity: plainLine(String(msg.summary)) } : {})
         })
         return
     }

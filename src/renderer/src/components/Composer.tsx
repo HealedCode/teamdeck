@@ -325,7 +325,7 @@ export function Composer({
               ? disabledReason
               : running
                 ? 'Claude is working… Esc to stop'
-                : 'Message Claude — / for commands, @ attaches another chat, Ctrl+V pastes images'
+                : 'Message Claude  ·  / commands  ·  @ another chat  ·  Ctrl+V image'
           }
           disabled={disabled}
           onChange={onChange}
