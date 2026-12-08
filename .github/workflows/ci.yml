@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The Mac check runs by hand only: macOS runners often wait in a queue for a long time.
+  workflow_dispatch:
 
 jobs:
   check:
@@ -20,8 +22,10 @@ jobs:
       - run: npm test
       - run: npx electron-vite build
 
-  # Packs the macOS app without publishing, so a change that breaks the Mac build shows up here.
+  # Packs the macOS app without publishing. Run by hand (Actions > CI > Run workflow); releases
+  # build the Mac app anyway.
   mac:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
