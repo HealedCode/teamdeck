@@ -23,6 +23,12 @@ jobs:
       - run: npx electron-vite build
       # Smoke test of the built app on a prepared chat history (Q9).
       - run: npm run e2e
+      - name: Keep the e2e report when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results
 
   # Packs the macOS app without publishing. Run by hand (Actions > CI > Run workflow); releases
   # build the Mac app anyway.
