@@ -2485,19 +2485,19 @@ select:focus-visible,
   border: 0;
   background: none;
 }
-.code-block .copy-btn {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  opacity: 0;
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--line);
 }
-.code-block:hover .copy-btn {
-  opacity: 1;
+.code-head .copy-btn {
+  width: 22px;
+  height: 22px;
 }
 .code-lang {
-  position: absolute;
-  top: 6px;
-  right: 36px;
   font-size: 10.5px;
   color: var(--muted);
   font-family: var(--mono);

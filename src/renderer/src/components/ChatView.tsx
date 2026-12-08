@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import type { AgentInfo, ChatItem, PermissionMode, PermissionRequest } from '../../../shared/types'
 import type { TabState } from '../state'
 import { imageSrc, toolSummary } from '../util'
@@ -211,6 +219,34 @@ function PermissionCard({ tabId, p }: { tabId: string; p: PermissionRequest }): 
   )
 }
 
+/**
+ * A half-received answer may end inside **bold**, `code` or a fenced block. Closing them for
+ * the moment keeps their marks from flashing as raw text until the rest arrives.
+ */
+function closeOpenMarks(text: string): string {
+  let out = text
+  if ((out.match(/```/g) ?? []).length % 2) return out + '\n```'
+  const lastLine = out.slice(out.lastIndexOf('\n') + 1)
+  if ((lastLine.match(/`/g) ?? []).length % 2) out += '`'
+  if ((lastLine.match(/\*\*/g) ?? []).length % 2) out += '**'
+  return out
+}
+
+/**
+ * The answer while it streams, as Markdown. Rendering is deferred so React drops stale frames
+ * instead of blocking the window; a very long draft stays plain text until it ends.
+ */
+function DraftView({ text }: { text: string }): React.JSX.Element {
+  const deferred = closeOpenMarks(useDeferredValue(text))
+  return deferred.length > 8000 ? (
+    <div className="msg assistant draft streaming">{deferred}</div>
+  ) : (
+    <div className="msg assistant markdown streaming">
+      <MarkdownText text={deferred} />
+    </div>
+  )
+}
+
 /** What Claude does while it works: the current action and how long the turn runs (U20). */
 function StatusLine({
   since,
@@ -377,8 +413,7 @@ export function ChatView({
               </button>
             </div>
           )}
-          {/* While it streams the answer is plain text: re-parsing Markdown on every fragment is slow (PF3). */}
-          {tab.draft && <div className="msg assistant draft streaming">{tab.draft}</div>}
+          {tab.draft && <DraftView text={tab.draft} />}
           {tab.status === 'running' && !tab.draft && tab.permissions.length === 0 && (
             <StatusLine since={tab.runningSince} activity={tab.activity} />
           )}

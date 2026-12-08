@@ -44,8 +44,11 @@ export function Code({ code, lang }: { code: string; lang?: string }): React.JSX
   }
   return (
     <div className="code-block">
-      {lang && <span className="code-lang">{lang}</span>}
-      <CopyButton text={code} label="Copy code" />
+      {/* A header row of its own: the language and the copy button never cover the code. */}
+      <div className="code-head">
+        <span className="code-lang">{lang ?? ''}</span>
+        <CopyButton text={code} label="Copy code" />
+      </div>
       {/* highlight.js escapes the code; the markup it returns is only its own spans. */}
       <pre>
         <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
