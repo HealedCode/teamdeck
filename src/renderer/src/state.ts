@@ -1,5 +1,14 @@
 import { mergeItems } from '../../shared/items'
-import type { AgentInfo, AgentPatch, ChatItem, Effort, PermissionMode, PermissionRequest, TabEvent, TabStatus } from '../../shared/types'
+import type {
+  AgentInfo,
+  AgentPatch,
+  ChatItem,
+  Effort,
+  PermissionMode,
+  PermissionRequest,
+  TabEvent,
+  TabStatus
+} from '../../shared/types'
 
 export interface TabState {
   id: string
@@ -39,7 +48,9 @@ function applyAgent(prev: AgentInfo | undefined, patch: AgentPatch): AgentInfo {
   let nextSteps = steps ? [...base.steps, ...steps].slice(-MAX_AGENT_STEPS) : base.steps
   if (stepDone) {
     nextSteps = nextSteps.map((s) =>
-      s.kind === 'tool' && s.id === stepDone.id ? { ...s, state: stepDone.isError ? ('error' as const) : ('done' as const) } : s
+      s.kind === 'tool' && s.id === stepDone.id
+        ? { ...s, state: stepDone.isError ? ('error' as const) : ('done' as const) }
+        : s
     )
   }
   // Tool uses counted from the steps until Claude Code reports its own count.
@@ -58,6 +69,7 @@ export type Action =
   | { type: 'open'; tab: TabState }
   | { type: 'close'; tabId: string }
   | { type: 'activate'; tabId: string }
+  | { type: 'rename'; tabId: string; title: string }
   | { type: 'mode'; tabId: string; mode: PermissionMode }
   | { type: 'model'; tabId: string; model: string }
   | { type: 'effort'; tabId: string; effort: Effort }
@@ -78,7 +90,13 @@ function applyEvent(tab: TabState, event: TabEvent): TabState {
     case 'permission':
       return { ...tab, permissions: [...tab.permissions, event.request] }
     case 'agent':
-      return { ...tab, agents: { ...tab.agents, [event.toolUseId]: applyAgent(tab.agents[event.toolUseId], event.patch) } }
+      return {
+        ...tab,
+        agents: {
+          ...tab.agents,
+          [event.toolUseId]: applyAgent(tab.agents[event.toolUseId], event.patch)
+        }
+      }
     case 'permission-resolved':
       return { ...tab, permissions: tab.permissions.filter((p) => p.requestId !== event.requestId) }
   }
@@ -92,17 +110,37 @@ export function reducer(state: DeckState, action: Action): DeckState {
       const index = state.tabs.findIndex((t) => t.id === action.tabId)
       const tabs = state.tabs.filter((t) => t.id !== action.tabId)
       const activeTabId =
-        state.activeTabId === action.tabId ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : state.activeTabId
+        state.activeTabId === action.tabId
+          ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null)
+          : state.activeTabId
       return { tabs, activeTabId }
     }
+    case 'rename':
+      return {
+        ...state,
+        tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, title: action.title } : t))
+      }
     case 'activate':
       return { ...state, activeTabId: action.tabId }
     case 'mode':
-      return { ...state, tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, mode: action.mode } : t)) }
+      return {
+        ...state,
+        tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, mode: action.mode } : t))
+      }
     case 'model':
-      return { ...state, tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, modelChoice: action.model } : t)) }
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.id === action.tabId ? { ...t, modelChoice: action.model } : t
+        )
+      }
     case 'effort':
-      return { ...state, tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, effortChoice: action.effort } : t)) }
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.id === action.tabId ? { ...t, effortChoice: action.effort } : t
+        )
+      }
     case 'event':
       return {
         ...state,

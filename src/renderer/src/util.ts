@@ -13,7 +13,8 @@ export function relativeTime(ms: number, now = Date.now()): string {
   const diff = ms - now
   const abs = Math.abs(diff)
   const min = Math.round(abs / 60000)
-  const fmt = min < 60 ? `${min}m` : min < 48 * 60 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`
+  const fmt =
+    min < 60 ? `${min}m` : min < 48 * 60 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`
   return diff >= 0 ? `in ${fmt}` : `${fmt} ago`
 }
 

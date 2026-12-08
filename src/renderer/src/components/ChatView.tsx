@@ -253,8 +253,29 @@ export function ChatView({
       <div className="chat-inner">
         {tab.items.length === 0 && !tab.draft && (
           <div className="empty">
-            <div className="empty-title">New chat in {tab.cwd}</div>
-            <div className="muted">Paste a screenshot with Ctrl+V, drop files, or just type.</div>
+            <div className="empty-icon">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+              </svg>
+            </div>
+            <div className="empty-title">New chat</div>
+            <div className="empty-path">{tab.cwd}</div>
+            <div className="empty-hints">
+              <span>Ask about the code, or say what to build or fix</span>
+              <span>
+                <kbd>@</kbd> attach another chat · <kbd>/</kbd> commands · <kbd>Ctrl V</kbd> paste a
+                screenshot
+              </span>
+            </div>
           </div>
         )}
         {tab.items.map((item) => (

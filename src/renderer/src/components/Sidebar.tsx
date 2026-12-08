@@ -7,13 +7,16 @@ interface Props {
   onOpenSession: (project: ProjectInfo, session: SessionSummary) => void
   refreshKey: number
   onCollapse: () => void
+  /** The chat open in the front tab, highlighted in the list. */
+  activeSessionId: string | null
 }
 
 export function Sidebar({
   onNewChat,
   onOpenSession,
   refreshKey,
-  onCollapse
+  onCollapse,
+  activeSessionId
 }: Props): React.JSX.Element {
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -225,7 +228,7 @@ export function Sidebar({
                       list.map((s) => (
                         <button
                           key={s.sessionId}
-                          className="session"
+                          className={`session ${s.sessionId === activeSessionId ? 'active' : ''}`}
                           onClick={() => onOpenSession(p, s)}
                           title={s.title}
                         >

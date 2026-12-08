@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type {
   Catalog,
   ChatItem,
@@ -13,6 +13,7 @@ import { ChatView } from './components/ChatView'
 import { Composer } from './components/Composer'
 import { ModelMenu } from './components/ModelMenu'
 import { ActivityPanel } from './components/ActivityPanel'
+import { Welcome } from './components/Welcome'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -84,14 +85,33 @@ function App(): React.JSX.Element {
     }
   }, [])
 
-  useEffect(
-    () =>
-      window.api.onTabEvent((tabId, event) => {
-        dispatch({ type: 'event', tabId, event })
-        if (event.type === 'status' && event.status === 'idle') setRefreshKey((k) => k + 1)
-      }),
-    []
-  )
+  const stateRef = useRef(state)
+  useEffect(() => {
+    stateRef.current = state
+  })
+
+  useEffect(() => {
+    /** A new chat's tab says "New · project" until Claude Code has a title for it; then it takes that. */
+    const nameNewTab = (tabId: string): void => {
+      const tab = stateRef.current.tabs.find((t) => t.id === tabId)
+      if (!tab?.sessionId || !tab.title.startsWith('New · ')) return
+      const sessionId = tab.sessionId
+      window.api
+        .listSessions(tab.cwd)
+        .then((list) => {
+          const title = list.find((s) => s.sessionId === sessionId)?.title
+          if (title && title !== sessionId) dispatch({ type: 'rename', tabId, title })
+        })
+        .catch(() => {})
+    }
+    return window.api.onTabEvent((tabId, event) => {
+      dispatch({ type: 'event', tabId, event })
+      if (event.type === 'status' && event.status === 'idle') {
+        setRefreshKey((k) => k + 1)
+        nameNewTab(tabId)
+      }
+    })
+  }, [])
 
   const openTab = useCallback(async (cwd: string, title: string, resume?: SessionSummary) => {
     setBanner(null)
@@ -179,6 +199,7 @@ function App(): React.JSX.Element {
           onOpenSession={onOpenSession}
           refreshKey={refreshKey}
           onCollapse={toggleSidebar}
+          activeSessionId={active?.sessionId ?? null}
         />
       )}
       <main className="main">
@@ -327,7 +348,7 @@ function App(): React.JSX.Element {
                 ))}
               </select>
             </div>
-            <ChatView tab={active} onFork={(uuid) => void forkChat(active, uuid)} />
+            <ChatView key={`chat-${active.id}`} tab={active} onFork={(uuid) => void forkChat(active, uuid)} />
             <Composer
               key={active.id}
               tabId={active.id}
@@ -343,27 +364,23 @@ function App(): React.JSX.Element {
             />
           </>
         ) : (
-          <div className="welcome">
-            <div className="welcome-title">How TeamDeck works</div>
-            <ol className="steps">
-              <li>
-                <strong>Pick a project on the left.</strong> A project is a folder with your code or
-                files. Not there? Use <em>Open folder…</em> at the bottom.
-              </li>
-              <li>
-                <strong>Start a new chat or open an old one.</strong> Each chat is a Claude Code
-                conversation. Old chats from the terminal show up too, and you can continue them.
-              </li>
-              <li>
-                <strong>Talk to Claude.</strong> It reads and changes files only inside that project
-                folder. The menu at the top of the chat sets what it may do without asking.
-              </li>
-            </ol>
-            <div className="muted small">
-              Every chat runs through teamclaude (right panel), so it uses only the subscriptions in
-              your pool.
-            </div>
-          </div>
+          <Welcome
+            proxy={proxy}
+            onOpenChat={(c) =>
+              c.cwd &&
+              onOpenSession(
+                {
+                  name: c.project,
+                  path: c.cwd,
+                  displayPath: c.cwd,
+                  chats: 0,
+                  lastActive: 0,
+                  added: false
+                },
+                c
+              )
+            }
+          />
         )}
       </main>
       <QuotaPanel status={proxy} floating={poolOpen} onClose={() => setPoolOpen(false)}>

@@ -1,6 +1,12 @@
-import { createSdkMcpServer, getSessionMessages, listSessions, tool } from '@anthropic-ai/claude-agent-sdk'
+import {
+  createSdkMcpServer,
+  getSessionMessages,
+  listSessions,
+  tool
+} from '@anthropic-ai/claude-agent-sdk'
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
-import { basename } from 'path'
+import { homedir } from 'os'
+import { basename, resolve } from 'path'
 import { z } from 'zod'
 import { CHAT_REF_TAG, isInjected } from '../shared/items'
 import type { ChatHit, ChatListing, ChatRef } from '../shared/types'
@@ -26,8 +32,14 @@ async function sessions(): Promise<SDKSessionInfo[]> {
   return list
 }
 
-const titleOf = (s: SDKSessionInfo): string => s.customTitle || s.summary || s.firstPrompt || s.sessionId
-const projectOf = (s: SDKSessionInfo): string => (s.cwd ? basename(s.cwd) || s.cwd : 'unknown')
+const titleOf = (s: SDKSessionInfo): string =>
+  s.customTitle || s.summary || s.firstPrompt || s.sessionId
+const projectOf = (s: SDKSessionInfo): string =>
+  !s.cwd
+    ? 'unknown'
+    : resolve(s.cwd).toLowerCase() === resolve(homedir()).toLowerCase()
+      ? 'Home folder'
+      : basename(s.cwd) || s.cwd
 
 const listing = (s: SDKSessionInfo): ChatListing => ({
   sessionId: s.sessionId,
@@ -109,7 +121,10 @@ export async function searchChats(query: string, inMessages: boolean): Promise<C
       .slice(0, 50)
       .map((s) => ({ ...listing(s), snippet: null }))
   }
-  return (await matchText(list, query, 30, 60, false)).map(({ s, snippet }) => ({ ...listing(s), snippet }))
+  return (await matchText(list, query, 30, 60, false)).map(({ s, snippet }) => ({
+    ...listing(s),
+    snippet
+  }))
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -143,19 +158,35 @@ async function turns(s: SDKSessionInfo): Promise<Turn[]> {
   for (const m of messages) {
     if (m.parent_tool_use_id) continue
     const content = (m.message as any)?.content
-    const blocks: any[] = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []
+    const blocks: any[] =
+      typeof content === 'string'
+        ? [{ type: 'text', text: content }]
+        : Array.isArray(content)
+          ? content
+          : []
     if (m.type === 'user') {
       push(
         'Person',
         blocks
           .filter((b) => b.type === 'text' && b.text?.trim() && !isInjected(b.text))
-          .map((b) => ({ text: b.text.startsWith(`<${CHAT_REF_TAG} `) ? '[attached another chat]' : b.text.trim(), tool: false }))
+          .map((b) => ({
+            text: b.text.startsWith(`<${CHAT_REF_TAG} `)
+              ? '[attached another chat]'
+              : b.text.trim(),
+            tool: false
+          }))
       )
     } else if (m.type === 'assistant') {
       push(
         'Claude',
         blocks
-          .map((b) => (b.type === 'text' && b.text?.trim() ? { text: b.text.trim(), tool: false } : b.type === 'tool_use' ? { text: toolNote(b), tool: true } : null))
+          .map((b) =>
+            b.type === 'text' && b.text?.trim()
+              ? { text: b.text.trim(), tool: false }
+              : b.type === 'tool_use'
+                ? { text: toolNote(b), tool: true }
+                : null
+          )
           .filter((x): x is { text: string; tool: boolean } => !!x)
       )
     }
@@ -190,15 +221,20 @@ const header = (s: SDKSessionInfo): string =>
 
 /** The tail of a chat, where the latest decisions usually are. */
 function tail(text: string, chars: number): string {
-  return text.length > chars ? `… (earlier part left out, ${text.length - chars} characters)\n${text.slice(-chars)}` : text
+  return text.length > chars
+    ? `… (earlier part left out, ${text.length - chars} characters)\n${text.slice(-chars)}`
+    : text
 }
 
-const escapeAttr = (v: string): string => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+const escapeAttr = (v: string): string =>
+  v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 /** The text block that carries an attached chat inside a message. */
 export async function attachedChatBlock(ref: ChatRef): Promise<string> {
   const s = await find(ref.sessionId)
-  const body = s ? tail(await transcript(s, false), ATTACH_CHARS) : '(This chat was not found on disk.)'
+  const body = s
+    ? tail(await transcript(s, false), ATTACH_CHARS)
+    : '(This chat was not found on disk.)'
   return [
     `<${CHAT_REF_TAG} id="${escapeAttr(ref.sessionId)}" title="${escapeAttr(ref.title)}" project="${escapeAttr(ref.cwd ?? '')}">`,
     'The person attached this earlier Claude Code chat for context. It may be cut at the start;',
@@ -209,16 +245,24 @@ export async function attachedChatBlock(ref: ChatRef): Promise<string> {
   ].join('\n')
 }
 
-const text = (t: string): { content: { type: 'text'; text: string }[] } => ({ content: [{ type: 'text', text: t }] })
+const text = (t: string): { content: { type: 'text'; text: string }[] } => ({
+  content: [{ type: 'text', text: t }]
+})
 
-export const CHAT_TOOL_NAMES = ['list_chats', 'search_chats', 'read_chat'].map((n) => `mcp__teamdeck__${n}`)
+export const CHAT_TOOL_NAMES = ['list_chats', 'search_chats', 'read_chat'].map(
+  (n) => `mcp__teamdeck__${n}`
+)
 
 /** The tools Claude gets in every TeamDeck chat. currentSession hides the chat that calls them. */
-export function chatToolsServer(currentSession: () => string | null): ReturnType<typeof createSdkMcpServer> {
+export function chatToolsServer(
+  currentSession: () => string | null
+): ReturnType<typeof createSdkMcpServer> {
   const others = async (project?: string): Promise<SDKSessionInfo[]> => {
     const me = currentSession()
     const p = project?.toLowerCase()
-    return (await sessions()).filter((s) => s.sessionId !== me && (!p || (s.cwd ?? '').toLowerCase().includes(p)))
+    return (await sessions()).filter(
+      (s) => s.sessionId !== me && (!p || (s.cwd ?? '').toLowerCase().includes(p))
+    )
   }
 
   return createSdkMcpServer({
@@ -232,32 +276,48 @@ export function chatToolsServer(currentSession: () => string | null): ReturnType
     tools: [
       tool(
         'list_chats',
-        'List the person\'s other Claude Code chats on this computer, newest first: title, chat_id, project folder, last activity.',
+        "List the person's other Claude Code chats on this computer, newest first: title, chat_id, project folder, last activity.",
         {
-          project: z.string().optional().describe('Only chats whose project folder path contains this text, e.g. "forge"'),
+          project: z
+            .string()
+            .optional()
+            .describe('Only chats whose project folder path contains this text, e.g. "forge"'),
           limit: z.number().int().min(1).max(100).optional().describe('How many chats, default 30')
         },
         async ({ project, limit }) => {
           const list = (await others(project)).slice(0, limit ?? 30)
           if (!list.length) return text('No chats found.')
-          return text(list.map((s) => `- ${titleOf(s)}\n  chat_id: ${s.sessionId} · ${s.cwd ?? 'unknown'} · ${new Date(s.lastModified).toISOString()}`).join('\n'))
+          return text(
+            list
+              .map(
+                (s) =>
+                  `- ${titleOf(s)}\n  chat_id: ${s.sessionId} · ${s.cwd ?? 'unknown'} · ${new Date(s.lastModified).toISOString()}`
+              )
+              .join('\n')
+          )
         },
         { annotations: { readOnlyHint: true } }
       ),
       tool(
         'search_chats',
-        'Search the text of the person\'s other Claude Code chats. Every word of the query must appear in the chat. Returns matching chats with a snippet.',
+        "Search the text of the person's other Claude Code chats. Every word of the query must appear in the chat. Returns matching chats with a snippet.",
         {
           query: z.string().min(1).describe('Words to look for'),
-          project: z.string().optional().describe('Only chats whose project folder path contains this text'),
+          project: z
+            .string()
+            .optional()
+            .describe('Only chats whose project folder path contains this text'),
           limit: z.number().int().min(1).max(30).optional().describe('How many chats, default 10')
         },
         async ({ query, project, limit }) => {
           const hits = await matchText(await others(project), query, limit ?? 10, 200)
           const lines = hits.map(
-            ({ s, snippet }) => `- ${titleOf(s)}\n  chat_id: ${s.sessionId} · ${s.cwd ?? 'unknown'} · ${new Date(s.lastModified).toISOString()}\n  …${snippet}…`
+            ({ s, snippet }) =>
+              `- ${titleOf(s)}\n  chat_id: ${s.sessionId} · ${s.cwd ?? 'unknown'} · ${new Date(s.lastModified).toISOString()}\n  …${snippet}…`
           )
-          return text(lines.length ? lines.join('\n') : `No chat contains all of: ${words(query).join(', ')}`)
+          return text(
+            lines.length ? lines.join('\n') : `No chat contains all of: ${words(query).join(', ')}`
+          )
         },
         { annotations: { readOnlyHint: true } }
       ),
@@ -266,8 +326,16 @@ export function chatToolsServer(currentSession: () => string | null): ReturnType
         'Read another chat as plain text: what the person wrote and what Claude answered. Tool output is left out. Long chats come in parts.',
         {
           chat_id: z.string().describe('chat_id from list_chats or search_chats'),
-          from: z.enum(['end', 'start']).optional().describe('Read the newest part (end, default) or the beginning (start)'),
-          offset: z.number().int().min(0).optional().describe('Characters to skip from the chosen side, to page through a long chat')
+          from: z
+            .enum(['end', 'start'])
+            .optional()
+            .describe('Read the newest part (end, default) or the beginning (start)'),
+          offset: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe('Characters to skip from the chosen side, to page through a long chat')
         },
         async ({ chat_id, from, offset }) => {
           const s = await find(chat_id)
