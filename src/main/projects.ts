@@ -1,8 +1,9 @@
 import { app } from 'electron'
-import { listSessions } from '@anthropic-ai/claude-agent-sdk'
 import { existsSync } from 'fs'
 import { readdir, readFile, rename } from 'fs/promises'
 import { writeJson } from './fileStore'
+import { allSessions } from './sessionIndex'
+import { tuckedAway } from './chatStore'
 import { homedir } from 'os'
 import { basename, join, resolve, sep } from 'path'
 import type { ProjectInfo } from '../shared/types'
@@ -80,8 +81,10 @@ export async function listProjects(): Promise<ProjectInfo[]> {
     }
   }
 
-  const sessions = await listSessions().catch(() => [])
-  for (const s of sessions) if (s.cwd) add(s.cwd, s.lastModified, false, 1)
+  const sessions = await allSessions()
+  const away = await tuckedAway()
+  for (const s of sessions)
+    if (s.cwd) add(s.cwd, s.lastModified, false, away.has(s.sessionId) ? 0 : 1)
   for (const a of store.added) add(a.path, a.at, true, 0)
 
   const root = process.env.TEAMDECK_ROOT
@@ -92,10 +95,31 @@ export async function listProjects(): Promise<ProjectInfo[]> {
   }
 
   const hidden = new Map(store.hidden.map((h) => [key(h.path), h.at]))
-  return [...byKey.entries()]
+  const list = [...byKey.entries()]
     .filter(([k, p]) => existsSync(p.path) && !(hidden.has(k) && p.lastActive <= hidden.get(k)!))
     .map(([, p]) => p)
-    .sort((a, b) => b.lastActive - a.lastActive || a.name.localeCompare(b.name))
+  for (const p of list) {
+    const parent = await worktreeParent(p.path)
+    if (parent) p.parent = parent
+  }
+  return list.sort((a, b) => b.lastActive - a.lastActive || a.name.localeCompare(b.name))
+}
+
+/**
+ * A git worktree has a .git file, not a folder, pointing at <main repo>/.git/worktrees/<name>.
+ * Such a project is shown inside its main repository instead of as a project of its own.
+ */
+async function worktreeParent(path: string): Promise<string | undefined> {
+  try {
+    const text = await readFile(join(path, '.git'), 'utf8')
+    const m = /^gitdir:\s*(.+)$/m.exec(text)
+    if (!m) return undefined
+    const gitdir = resolve(path, m[1].trim())
+    const at = gitdir.replace(/\\/g, '/').lastIndexOf('/.git/worktrees/')
+    return at > 0 ? resolve(gitdir.slice(0, at)) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export async function addProject(path: string): Promise<void> {

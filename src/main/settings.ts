@@ -16,7 +16,10 @@ const DEFAULTS: MainSettings = {
   defaultModel: 'default',
   defaultEffort: '',
   defaultMode: 'acceptEdits',
-  sidebarOpen: true
+  sidebarOpen: true,
+  autoArchiveDays: 0,
+  autoTrashDays: 0,
+  sidebarView: 'projects'
 }
 
 /** Bypass never becomes the default for new chats: one slip would run every new chat unchecked. */

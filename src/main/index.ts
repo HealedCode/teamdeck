@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, dialog, ipcMain, Notification } from 'electron'
+import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, Notification } from 'electron'
 import { basename, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -16,13 +16,25 @@ import type {
 } from '../shared/types'
 import { captureScreenshot } from './screenshot'
 import { listChats, searchChats, warmChatCache } from './chats'
-import { deleteChat, moveChat, renameChat } from './chatFiles'
+import { moveChat, renameChat } from './chatFiles'
 import { getSettings, setSettings } from './settings'
+import {
+  autoArchive,
+  autoTrash,
+  getClaudeCleanup,
+  projectChats,
+  setClaudeCleanup,
+  trash,
+  usage
+} from './chatStore'
+import { markFork, setArchived, setPinned } from './chatMeta'
+import { forgetPaths } from './chatStats'
+import { invalidateSessions, onSessionsChanged, watchSessions } from './sessionIndex'
 import { captureMainLogs, log, logDir } from './log'
 import { readJson, writeJson } from './fileStore'
 import { addProject, listProjects, removeProject } from './projects'
 import { DASHBOARD_URL, getProxyStatus, proxiedEnv } from './proxy'
-import { SessionManager, claudeExecutable, fork, history, summaries } from './sessions'
+import { SessionManager, claudeExecutable, fork, history } from './sessions'
 import { getCatalog, onCatalog, probeCatalog } from './catalog'
 import { checkOnFocus, installUpdate, startUpdater } from './updater'
 
@@ -191,9 +203,11 @@ function registerIpc(): void {
     return path
   })
   ipcMain.handle('projects:remove', (_e, path: string) => removeProject(path))
-  ipcMain.handle('sessions:list', (_e, dir: string, all?: boolean) => summaries(dir, all))
-  ipcMain.handle('chats:search', (_e, query: string, inMessages: boolean) =>
-    searchChats(query, inMessages)
+  ipcMain.handle('sessions:list', (_e, dir: string) => projectChats(dir))
+  ipcMain.handle(
+    'chats:search',
+    (_e, query: string, inMessages: boolean, includeHidden?: boolean) =>
+      searchChats(query, inMessages, includeHidden)
   )
   ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string) =>
     history(sessionId, dir)
@@ -236,13 +250,25 @@ function registerIpc(): void {
   ipcMain.handle('chats:rename', (_e, sessionId: string, dir: string, title: string) =>
     renameChat(sessionId, dir, title)
   )
-  ipcMain.handle('chats:delete', (_e, sessionId: string, dir: string) => {
-    if (sessions.isOpen(sessionId)) throw new Error('Close this chat first.')
-    return deleteChat(sessionId, dir)
+  ipcMain.handle('chats:trash', (_e, ids: string[]) => trash(ids, (id) => sessions.isOpen(id)))
+  ipcMain.handle('chats:pin', (_e, sessionId: string, on: boolean) => {
+    setPinned(sessionId, on)
+    invalidateSessions()
   })
-  ipcMain.handle('chats:move', (_e, sessionId: string, fromDir: string, toDir: string) => {
+  ipcMain.handle('chats:archive', (_e, ids: string[], on: boolean) => {
+    setArchived(ids, on)
+    invalidateSessions()
+  })
+  ipcMain.handle('chats:usage', () => usage())
+  ipcMain.handle('claude:cleanup:get', () => getClaudeCleanup())
+  ipcMain.handle('claude:cleanup:set', (_e, days: number | null) => setClaudeCleanup(days))
+  ipcMain.handle('folder:show', (_e, path: string) => shell.openPath(path))
+  ipcMain.on('clipboard:write', (_e, text: string) => clipboard.writeText(String(text)))
+  ipcMain.handle('chats:move', async (_e, sessionId: string, fromDir: string, toDir: string) => {
     if (sessions.isOpen(sessionId)) throw new Error('Close this chat first.')
-    return moveChat(sessionId, fromDir, toDir)
+    await moveChat(sessionId, fromDir, toDir)
+    forgetPaths()
+    invalidateSessions()
   })
   ipcMain.handle('folder:pick', async () => {
     const options = {
@@ -260,14 +286,13 @@ function registerIpc(): void {
   ipcMain.handle('tab:stop-agent', (_e, tabId: string, toolUseId: string) =>
     sessions.stopAgent(tabId, toolUseId)
   )
-  ipcMain.handle(
-    'sessions:fork',
-    async (_e, sessionId: string, dir: string, upToUuid?: string) => {
-      const forked = await fork(sessionId, dir, upToUuid)
-      sessions.markOwn(forked.sessionId)
-      return forked
-    }
-  )
+  ipcMain.handle('sessions:fork', async (_e, sessionId: string, dir: string, upToUuid?: string) => {
+    const forked = await fork(sessionId, dir, upToUuid)
+    sessions.markOwn(forked.sessionId)
+    markFork(forked.sessionId)
+    invalidateSessions()
+    return forked
+  })
   ipcMain.handle('tab:model', (_e, tabId: string, model: string) => sessions.setModel(tabId, model))
   ipcMain.handle('tab:effort', (_e, tabId: string, effort: Effort) =>
     sessions.setEffort(tabId, effort)
@@ -287,6 +312,31 @@ app.whenReady().then(() => {
   registerIpc()
   createWindow()
   startUpdater((state) => mainWindow?.webContents.send('app:update', state))
+  watchSessions()
+  onSessionsChanged(() => mainWindow?.webContents.send('chats:changed'))
+  // Clean-up the person switched on in Settings: at start, then once a day.
+  const housekeeping = async (): Promise<void> => {
+    const { autoArchiveDays, autoTrashDays } = getSettings()
+    const archived = await autoArchive(autoArchiveDays)
+    if (archived)
+      mainWindow?.webContents.send(
+        'app:notice',
+        `Archived ${archived} ${archived === 1 ? 'chat' : 'chats'} untouched for ${autoArchiveDays}+ days.`
+      )
+    const trashed = await autoTrash(autoTrashDays, (id) => sessions.isOpen(id))
+    if (trashed?.trashed.length) {
+      const mb = Math.round(trashed.freedBytes / 1048576)
+      mainWindow?.webContents.send(
+        'app:notice',
+        `Moved ${trashed.trashed.length} old chats to the recycle bin (${mb} MB).`
+      )
+    }
+  }
+  setTimeout(() => void housekeeping().catch((err) => console.error('[housekeeping]', err)), 20_000)
+  setInterval(
+    () => void housekeeping().catch((err) => console.error('[housekeeping]', err)),
+    24 * 60 * 60 * 1000
+  )
   onCatalog((catalog) => mainWindow?.webContents.send('catalog', catalog))
   setTimeout(() => void warmChatCache().catch(() => {}), 15_000)
   // Fill the model menu and "/" hints before the first chat; only through the pool.

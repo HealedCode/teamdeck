@@ -14,8 +14,9 @@ const api: DeckApi = {
   listProjects: () => ipcRenderer.invoke('projects:list'),
   openProject: () => ipcRenderer.invoke('projects:open'),
   removeProject: (path) => ipcRenderer.invoke('projects:remove', path),
-  listSessions: (dir, all) => ipcRenderer.invoke('sessions:list', dir, all),
-  searchChats: (query, inMessages) => ipcRenderer.invoke('chats:search', query, inMessages),
+  listSessions: (dir) => ipcRenderer.invoke('sessions:list', dir),
+  searchChats: (query, inMessages, includeHidden) =>
+    ipcRenderer.invoke('chats:search', query, inMessages, includeHidden),
   history: (sessionId, dir) => ipcRenderer.invoke('sessions:history', sessionId, dir),
   listAllChats: () => ipcRenderer.invoke('chats:all'),
   startTab: (args) => ipcRenderer.invoke('tab:start', args),
@@ -37,7 +38,24 @@ const api: DeckApi = {
   },
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   renameChat: (sessionId, dir, title) => ipcRenderer.invoke('chats:rename', sessionId, dir, title),
-  deleteChat: (sessionId, dir) => ipcRenderer.invoke('chats:delete', sessionId, dir),
+  trashChats: (sessionIds) => ipcRenderer.invoke('chats:trash', sessionIds),
+  setPinned: (sessionId, pinned) => ipcRenderer.invoke('chats:pin', sessionId, pinned),
+  setArchived: (sessionIds, archived) => ipcRenderer.invoke('chats:archive', sessionIds, archived),
+  chatUsage: () => ipcRenderer.invoke('chats:usage'),
+  getClaudeCleanup: () => ipcRenderer.invoke('claude:cleanup:get'),
+  setClaudeCleanup: (days) => ipcRenderer.invoke('claude:cleanup:set', days),
+  showFolder: (path) => ipcRenderer.invoke('folder:show', path),
+  copyText: (text) => ipcRenderer.send('clipboard:write', text),
+  onChatsChanged: (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('chats:changed', handler)
+    return () => ipcRenderer.removeListener('chats:changed', handler)
+  },
+  onNotice: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, text: string): void => listener(text)
+    ipcRenderer.on('app:notice', handler)
+    return () => ipcRenderer.removeListener('app:notice', handler)
+  },
   moveChat: (sessionId, fromDir, toDir) =>
     ipcRenderer.invoke('chats:move', sessionId, fromDir, toDir),
   pickFolder: () => ipcRenderer.invoke('folder:pick'),

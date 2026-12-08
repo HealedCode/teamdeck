@@ -18,6 +18,7 @@ import { ModelMenu } from './components/ModelMenu'
 import { ActivityPanel } from './components/ActivityPanel'
 import { Welcome } from './components/Welcome'
 import { SettingsDialog } from './components/SettingsDialog'
+import { StorageDialog } from './components/StorageDialog'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -97,6 +98,10 @@ function App(): React.JSX.Element {
   /** On a narrow window the pool panel is hidden and opens over the chat. */
   const [poolOpen, setPoolOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [storageOpen, setStorageOpen] = useState(false)
+  /** A line about something done on its own, e.g. auto-archive. */
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => window.api.onNotice(setNotice), [])
 
   useEffect(() => {
     window.api.getCatalog().then((c) => c && setCatalog(c))
@@ -360,6 +365,16 @@ function App(): React.JSX.Element {
   }, [])
 
   const active = state.tabs.find((t) => t.id === state.activeTabId) ?? null
+  /** Each open chat's state, for the dots in the sidebar. */
+  const openStatus: Record<string, 'running' | 'waiting' | 'idle'> = {}
+  for (const t of state.tabs) {
+    if (t.sessionId)
+      openStatus[t.sessionId] = t.permissions.length
+        ? 'waiting'
+        : t.status === 'running'
+          ? 'running'
+          : 'idle'
+  }
   const offline = proxy !== null && !proxy.online
 
   return (
@@ -371,12 +386,18 @@ function App(): React.JSX.Element {
           refreshKey={refreshKey}
           onCollapse={toggleSidebar}
           activeSessionId={active?.sessionId ?? null}
-          openSessionIds={state.tabs.map((t) => t.sessionId).filter((id): id is string => !!id)}
+          openStatus={openStatus}
           onRenamed={(sessionId, title) => {
             const tab = state.tabs.find((t) => t.sessionId === sessionId)
             if (tab) dispatch({ type: 'rename', tabId: tab.id, title })
           }}
+          onForkSession={(p, s) =>
+            void forkChat({ sessionId: s.sessionId, cwd: s.cwd ?? p.path, title: s.title })
+          }
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenStorage={() => setStorageOpen(true)}
+          view={settings?.sidebarView ?? 'projects'}
+          onView={(sidebarView) => saveSettings({ sidebarView })}
         />
       )}
       <main className="main">
@@ -437,6 +458,14 @@ function App(): React.JSX.Element {
                 Restart to update
               </button>
             )}
+          </div>
+        )}
+        {notice && (
+          <div className="notice update banner">
+            {notice}
+            <button className="icon-btn" onClick={() => setNotice(null)}>
+              ×
+            </button>
           </div>
         )}
         {installPending && (
@@ -573,6 +602,15 @@ function App(): React.JSX.Element {
           />
         )}
       </main>
+      {storageOpen && (
+        <StorageDialog
+          settings={settings}
+          onSettings={saveSettings}
+          openIds={state.tabs.map((t) => t.sessionId).filter((id): id is string => !!id)}
+          onClose={() => setStorageOpen(false)}
+          onChanged={() => setRefreshKey((k) => k + 1)}
+        />
+      )}
       {settingsOpen && (
         <SettingsDialog
           catalog={catalog}

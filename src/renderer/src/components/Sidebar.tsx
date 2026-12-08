@@ -1,52 +1,104 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChatHit, ProjectInfo, SessionSummary } from '../../../shared/types'
-import { relativeTime } from '../util'
-import { SessionRow } from './SessionRow'
+import type { ChatHit, ChatListing, ProjectInfo, SessionSummary } from '../../../shared/types'
+import { SessionRow, type RowChange } from './SessionRow'
 
 interface Props {
   onNewChat: (project: ProjectInfo) => void
   onOpenSession: (project: ProjectInfo, session: SessionSummary) => void
+  onForkSession: (project: ProjectInfo, session: SessionSummary) => void
   refreshKey: number
   onCollapse: () => void
   /** The chat open in the front tab, highlighted in the list. */
   activeSessionId: string | null
-  /** Chats open in any tab: they cannot be moved or deleted. */
-  openSessionIds: string[]
+  /** Chats open in a tab, with whether each works or waits for an answer. */
+  openStatus: Record<string, 'running' | 'waiting' | 'idle'>
   /** A chat was renamed on disk; an open tab takes the new title. */
   onRenamed: (sessionId: string, title: string) => void
   onOpenSettings: () => void
+  onOpenStorage: () => void
+  view: 'projects' | 'recent'
+  onView: (view: 'projects' | 'recent') => void
 }
 
-export function Sidebar({
-  onNewChat,
-  onOpenSession,
-  refreshKey,
-  onCollapse,
-  activeSessionId,
-  openSessionIds,
-  onRenamed,
-  onOpenSettings
-}: Props): React.JSX.Element {
+const DAY = 24 * 60 * 60 * 1000
+
+/** Today, Yesterday, This week, Earlier, by the start of the local day. */
+function bucket(time: number, now = new Date()): string {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  if (time >= today) return 'Today'
+  if (time >= today - DAY) return 'Yesterday'
+  if (time >= today - 6 * DAY) return 'This week'
+  return 'Earlier'
+}
+
+/** Chats as the sidebar shows them: pinned first, then by time; clutter and archive set apart. */
+function arrange(
+  list: SessionSummary[],
+  showArchived: boolean
+): { groups: [string, SessionSummary[]][]; hidden: SessionSummary[] } {
+  const visible = list.filter((s) => (showArchived ? s.archived : !s.archived))
+  const pinned = visible.filter((s) => s.pinned)
+  const hidden = visible.filter((s) => !s.pinned && s.hidden)
+  const rest = visible.filter((s) => !s.pinned && !s.hidden)
+  const groups: [string, SessionSummary[]][] = []
+  if (pinned.length) groups.push(['Pinned', pinned])
+  for (const s of rest) {
+    const name = bucket(s.lastModified)
+    const last = groups[groups.length - 1]
+    if (last && last[0] === name) last[1].push(s)
+    else groups.push([name, [s]])
+  }
+  return { groups, hidden }
+}
+
+const asProject = (c: { project: string; cwd: string | null }): ProjectInfo => ({
+  name: c.project,
+  path: c.cwd ?? '',
+  displayPath: c.cwd ?? '',
+  chats: 0,
+  lastActive: 0,
+  added: false
+})
+
+/** How many chats a project shows before "Show all". */
+const FIRST = 30
+
+export function Sidebar(props: Props): React.JSX.Element {
+  const {
+    onNewChat,
+    onOpenSession,
+    onForkSession,
+    refreshKey,
+    onCollapse,
+    activeSessionId,
+    openStatus,
+    onRenamed
+  } = props
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [sessions, setSessions] = useState<Record<string, SessionSummary[] | 'loading'>>({})
-  /** Projects whose full chat list was asked for, not only the newest 30. */
+  const [recent, setRecent] = useState<ChatListing[] | null>(null)
   const [showAll, setShowAll] = useState<Set<string>>(new Set())
+  const [showHidden, setShowHidden] = useState<Set<string>>(new Set())
+  const [showArchived, setShowArchived] = useState(false)
+  const [changed, setChanged] = useState(0)
   const [query, setQuery] = useState('')
   const [titleHits, setTitleHits] = useState<ChatHit[]>([])
   const [textHits, setTextHits] = useState<ChatHit[] | 'loading'>([])
   const search = useRef<HTMLInputElement>(null)
 
-  // Titles answer at once; the message text takes a moment, so it follows on its own.
+  // Chats changed on disk (another terminal, a fork, a deletion): reload what is shown.
+  useEffect(() => window.api.onChatsChanged(() => setChanged((n) => n + 1)), [])
+
   useEffect(() => {
     const q = query.trim()
     if (!q) return
     let alive = true
     const timer = setTimeout(() => {
-      window.api.searchChats(q, false).then((hits) => alive && setTitleHits(hits))
+      window.api.searchChats(q, false, showArchived).then((hits) => alive && setTitleHits(hits))
       setTextHits('loading')
       window.api
-        .searchChats(q, true)
+        .searchChats(q, true, showArchived)
         .then((hits) => alive && setTextHits(hits))
         .catch(() => alive && setTextHits([]))
     }, 200)
@@ -54,9 +106,8 @@ export function Sidebar({
       alive = false
       clearTimeout(timer)
     }
-  }, [query])
+  }, [query, showArchived])
 
-  // Ctrl+K jumps to the search box from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.ctrlKey && !e.shiftKey && e.code === 'KeyK') {
@@ -69,36 +120,27 @@ export function Sidebar({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const openHit = (hit: ChatHit): void => {
-    if (!hit.cwd) return
-    const project: ProjectInfo = {
-      name: hit.project,
-      path: hit.cwd,
-      displayPath: hit.cwd,
-      chats: 0,
-      lastActive: 0,
-      added: false
-    }
-    onOpenSession(project, hit)
-  }
-
   const reloadProjects = (): Promise<void> => window.api.listProjects().then(setProjects)
 
   useEffect(() => {
     void reloadProjects()
-  }, [refreshKey])
+  }, [refreshKey, changed])
 
   const load = (path: string): void => {
-    setSessions((s) => ({ ...s, [path]: s[path] && s[path] !== 'loading' ? s[path] : 'loading' }))
     window.api
-      .listSessions(path, showAll.has(path))
+      .listSessions(path)
       .then((list) => setSessions((s) => ({ ...s, [path]: list })))
       .catch(() => setSessions((s) => ({ ...s, [path]: [] })))
   }
 
   useEffect(() => {
     if (open) load(open)
-  }, [open, refreshKey, showAll])
+  }, [open, refreshKey, changed])
+
+  useEffect(() => {
+    if (props.view !== 'recent') return
+    void window.api.listAllChats().then(setRecent)
+  }, [props.view, refreshKey, changed])
 
   const openFolder = async (): Promise<void> => {
     const path = await window.api.openProject()
@@ -108,9 +150,147 @@ export function Sidebar({
   }
 
   const remove = async (p: ProjectInfo): Promise<void> => {
+    if (
+      !window.confirm(
+        `Remove "${p.name}" from the list? Its chats stay on disk, and a new chat there brings it back.`
+      )
+    )
+      return
     await window.api.removeProject(p.path)
     if (open === p.path) setOpen(null)
     await reloadProjects()
+  }
+
+  const afterChange = (p: ProjectInfo, s: SessionSummary, change: RowChange): void => {
+    if (change.kind === 'rename') onRenamed(s.sessionId, change.title)
+    void reloadProjects()
+    load(p.path)
+    if (change.kind === 'move') load(change.toDir)
+    setChanged((n) => n + 1)
+  }
+
+  const row = (p: ProjectInfo, s: SessionSummary, showProject = false): React.JSX.Element => {
+    const st = openStatus[s.sessionId]
+    return (
+      <SessionRow
+        key={s.sessionId}
+        s={s}
+        project={p}
+        projects={projects ?? []}
+        active={s.sessionId === activeSessionId}
+        open={st !== undefined}
+        status={st === 'running' || st === 'waiting' ? st : null}
+        showProject={showProject}
+        onOpen={() => onOpenSession(p, s)}
+        onFork={() => onForkSession(p, s)}
+        onChanged={(change) => afterChange(p, s, change)}
+      />
+    )
+  }
+
+  // Worktrees sit under their main repository; a main repo with no chats of its own still shows.
+  const top = (projects ?? []).filter(
+    (p) =>
+      !p.parent || !(projects ?? []).some((x) => x.path.toLowerCase() === p.parent!.toLowerCase())
+  )
+  const childrenOf = (p: ProjectInfo): ProjectInfo[] =>
+    (projects ?? []).filter((x) => x.parent && x.parent.toLowerCase() === p.path.toLowerCase())
+
+  const projectBlock = (p: ProjectInfo, nested = false): React.JSX.Element => {
+    const isOpen = open === p.path
+    // Not loaded yet reads as loading; a reload keeps showing the old list until the new one arrives.
+    const list = sessions[p.path] ?? (isOpen ? 'loading' : undefined)
+    const kids = childrenOf(p)
+    const arranged = Array.isArray(list) ? arrange(list, showArchived) : null
+    const shownCount = arranged ? arranged.groups.reduce((n, [, l]) => n + l.length, 0) : 0
+    let budget = showAll.has(p.path) ? Infinity : FIRST
+    return (
+      <div key={p.path} className={`project ${isOpen ? 'open' : ''} ${nested ? 'nested' : ''}`}>
+        <div className="project-row">
+          <button
+            className="project-name"
+            onClick={() => setOpen(isOpen ? null : p.path)}
+            title={p.path}
+          >
+            <span className="chevron">{isOpen ? '▾' : '▸'}</span>
+            <span className="project-title-text">{p.name}</span>
+            {p.chats > 0 && <span className="project-count">{p.chats}</span>}
+          </button>
+          <button
+            className="icon-btn row-action"
+            title="New chat here"
+            onClick={() => onNewChat(p)}
+          >
+            +
+          </button>
+        </div>
+        {isOpen && (
+          <div
+            className="session-list"
+            onContextMenu={(e) => e.target === e.currentTarget && e.preventDefault()}
+          >
+            <button className="session new-chat" onClick={() => onNewChat(p)}>
+              + New chat
+            </button>
+            {list === 'loading' && <div className="muted small pad">Loading…</div>}
+            {arranged && shownCount === 0 && arranged.hidden.length === 0 && (
+              <div className="muted small pad">
+                {showArchived ? 'No archived chats here' : 'No chats here yet'}
+              </div>
+            )}
+            {arranged?.groups.map(([name, items]) => {
+              const take = items.slice(0, Math.max(0, budget))
+              budget -= take.length
+              if (!take.length) return null
+              return (
+                <div key={name} className="session-group">
+                  <div className="session-group-label">{name}</div>
+                  {take.map((s) => row(p, s))}
+                </div>
+              )
+            })}
+            {arranged && !showAll.has(p.path) && shownCount > FIRST && (
+              <button
+                className="session more"
+                onClick={() => setShowAll((all) => new Set(all).add(p.path))}
+              >
+                Show all {shownCount} chats
+              </button>
+            )}
+            {arranged && arranged.hidden.length > 0 && (
+              <>
+                <button
+                  className="session more"
+                  onClick={() =>
+                    setShowHidden((all) => {
+                      const next = new Set(all)
+                      if (next.has(p.path)) next.delete(p.path)
+                      else next.add(p.path)
+                      return next
+                    })
+                  }
+                  title="Empty, very short and old, untitled, or unused fork chats"
+                >
+                  {showHidden.has(p.path) ? 'Fold' : `${arranged.hidden.length} more hidden`}
+                </button>
+                {showHidden.has(p.path) && arranged.hidden.map((s) => row(p, s))}
+              </>
+            )}
+            <div className="project-actions">
+              <button className="link-btn" onClick={() => void window.api.showFolder(p.path)}>
+                Open folder
+              </button>
+              <button className="link-btn" onClick={() => void remove(p)}>
+                Remove from list
+              </button>
+            </div>
+          </div>
+        )}
+        {kids.length > 0 && (
+          <div className="worktrees">{kids.map((k) => projectBlock(k, true))}</div>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -118,7 +298,26 @@ export function Sidebar({
       <div className="brand">
         <span className="brand-mark" />
         TeamDeck
-        <button className="icon-btn brand-btn" title="Settings" onClick={onOpenSettings}>
+        <button
+          className="icon-btn brand-btn"
+          title="Storage and clean-up"
+          onClick={props.onOpenStorage}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <ellipse cx="12" cy="5" rx="8" ry="3" />
+            <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+          </svg>
+        </button>
+        <button className="icon-btn brand-btn next" title="Settings" onClick={props.onOpenSettings}>
           <svg
             width="16"
             height="16"
@@ -169,20 +368,35 @@ export function Sidebar({
         )}
       </div>
       {!query.trim() && (
-        <div className="section-head">
-          <div className="section-label">Projects</div>
-          <div className="section-hint">
-            A project is a folder on your computer. Claude reads and edits files in it.
+        <div className="view-bar">
+          <div className="segmented">
+            <button
+              className={props.view === 'projects' ? 'on' : ''}
+              onClick={() => props.onView('projects')}
+            >
+              Projects
+            </button>
+            <button
+              className={props.view === 'recent' ? 'on' : ''}
+              onClick={() => props.onView('recent')}
+            >
+              Recent
+            </button>
           </div>
+          <button
+            className={`chip ${showArchived ? 'on' : ''}`}
+            title="Show archived chats instead"
+            onClick={() => setShowArchived((v) => !v)}
+          >
+            Archive
+          </button>
         </div>
       )}
       {query.trim() ? (
         <nav className="project-list">
           <div className="search-section">Titles and projects</div>
           {titleHits.length === 0 && <div className="muted small pad">No title matches.</div>}
-          {titleHits.map((h) => (
-            <SearchRow key={h.sessionId} hit={h} onOpen={openHit} />
-          ))}
+          {titleHits.map((h) => row(asProject(h), h, true))}
           <div className="search-section">In messages</div>
           {textHits === 'loading' && <div className="muted small pad">Searching message text…</div>}
           {Array.isArray(textHits) &&
@@ -192,7 +406,33 @@ export function Sidebar({
           {Array.isArray(textHits) &&
             textHits
               .filter((h) => !titleHits.some((t) => t.sessionId === h.sessionId))
-              .map((h) => <SearchRow key={h.sessionId} hit={h} onOpen={openHit} />)}
+              .map((h) => (
+                <div key={h.sessionId} className="search-hit-wrap">
+                  {row(asProject(h), h, true)}
+                  {h.snippet && <div className="search-hit-snippet">…{h.snippet}…</div>}
+                </div>
+              ))}
+        </nav>
+      ) : props.view === 'recent' ? (
+        <nav className="project-list">
+          {recent === null && <div className="muted small pad">Loading…</div>}
+          {recent?.length === 0 && <div className="muted small pad">No chats yet.</div>}
+          {recent &&
+            (() => {
+              const groups: [string, ChatListing[]][] = []
+              for (const c of recent) {
+                const name = bucket(c.lastModified)
+                const last = groups[groups.length - 1]
+                if (last && last[0] === name) last[1].push(c)
+                else groups.push([name, [c]])
+              }
+              return groups.map(([name, items]) => (
+                <div key={name} className="session-group">
+                  <div className="session-group-label">{name}</div>
+                  {items.map((c) => row(asProject(c), c, true))}
+                </div>
+              ))
+            })()}
         </nav>
       ) : (
         <nav className="project-list">
@@ -207,81 +447,7 @@ export function Sidebar({
               </button>
             </div>
           )}
-          {projects?.map((p) => {
-            const isOpen = open === p.path
-            const list = sessions[p.path]
-            return (
-              <div key={p.path} className={`project ${isOpen ? 'open' : ''}`}>
-                <div className="project-row">
-                  <button
-                    className="project-name"
-                    onClick={() => setOpen(isOpen ? null : p.path)}
-                    title={p.path}
-                  >
-                    <span className="chevron">{isOpen ? '▾' : '▸'}</span>
-                    <span className="project-text">
-                      <span className="project-title">
-                        <span className="project-title-text">{p.name}</span>
-                        {p.chats > 0 && (
-                          <span className="project-count">
-                            {p.chats === 1 ? '1 chat' : `${p.chats} chats`}
-                          </span>
-                        )}
-                      </span>
-                      <span className="project-meta">{p.displayPath}</span>
-                    </span>
-                  </button>
-                  <button
-                    className="icon-btn row-action"
-                    title="Remove from this list. Chats stay on disk."
-                    onClick={() => remove(p)}
-                  >
-                    ×
-                  </button>
-                </div>
-                {isOpen && (
-                  <div className="session-list">
-                    <button className="session new-chat" onClick={() => onNewChat(p)}>
-                      + New chat
-                    </button>
-                    {list === 'loading' && <div className="muted small pad">Loading…</div>}
-                    {Array.isArray(list) && list.length === 0 && (
-                      <div className="muted small pad">No chats here yet</div>
-                    )}
-                    {Array.isArray(list) &&
-                      list.map((s) => (
-                        <SessionRow
-                          key={s.sessionId}
-                          s={s}
-                          project={p}
-                          projects={projects ?? []}
-                          active={s.sessionId === activeSessionId}
-                          open={openSessionIds.includes(s.sessionId)}
-                          onOpen={() => onOpenSession(p, s)}
-                          onChanged={(change) => {
-                            if (change.kind === 'rename') onRenamed(s.sessionId, change.title)
-                            void reloadProjects()
-                            load(p.path)
-                            if (change.kind === 'move') {
-                              const target = projects?.find((x) => x.path === change.toDir)
-                              if (target) load(target.path)
-                            }
-                          }}
-                        />
-                      ))}
-                    {Array.isArray(list) && !showAll.has(p.path) && p.chats > list.length && (
-                      <button
-                        className="session more"
-                        onClick={() => setShowAll((all) => new Set(all).add(p.path))}
-                      >
-                        Show all {p.chats} chats
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+          {top.map((p) => projectBlock(p))}
         </nav>
       )}
       {!!projects?.length && (
@@ -292,29 +458,5 @@ export function Sidebar({
         </div>
       )}
     </aside>
-  )
-}
-
-function SearchRow({
-  hit,
-  onOpen
-}: {
-  hit: ChatHit
-  onOpen: (hit: ChatHit) => void
-}): React.JSX.Element {
-  return (
-    <button
-      className="search-hit"
-      onClick={() => onOpen(hit)}
-      title={`${hit.title}
-${hit.cwd ?? ''}`}
-    >
-      <span className="search-hit-head">
-        <span className="session-title">{hit.title}</span>
-        <span className="session-time">{relativeTime(hit.lastModified)}</span>
-      </span>
-      <span className="search-hit-meta">{hit.project}</span>
-      {hit.snippet && <span className="search-hit-snippet">…{hit.snippet}…</span>}
-    </button>
   )
 }

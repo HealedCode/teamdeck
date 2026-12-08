@@ -36,13 +36,39 @@ export interface ProjectInfo {
   lastActive: number
   /** Added by hand with "Open folder…". */
   added: boolean
+  /** For a git worktree: the path of its main repository, shown as its parent. */
+  parent?: string
 }
+
+/** Why a chat counts as clutter and is folded away. */
+export type JunkReason = 'empty' | 'short' | 'service' | 'fork'
 
 export interface SessionSummary {
   sessionId: string
   title: string
   lastModified: number
   cwd: string | null
+  pinned?: boolean
+  archived?: boolean
+  /** Set when the chat counts as clutter; such chats fold under "N hidden". */
+  hidden?: JunkReason | null
+}
+
+/** One chat on the storage screen. */
+export interface ChatUsage extends SessionSummary {
+  project: string
+  /** Messages the person typed (99 = many; large chats are not counted). */
+  humans: number
+  /** Bytes of every place the chat occupies on disk. */
+  bytes: number
+}
+
+/** What a move to the recycle bin did. */
+export interface TrashResult {
+  trashed: string[]
+  /** Chats left in place, with why (pinned, open, changed a moment ago). */
+  kept: { sessionId: string; reason: string }[]
+  freedBytes: number
 }
 
 /** Another chat attached to a message with the @ picker. */
@@ -124,6 +150,12 @@ export interface MainSettings {
   /** Never bypassPermissions: the main process refuses it as a default. */
   defaultMode: PermissionMode
   sidebarOpen: boolean
+  /** Archive chats untouched for this many days at start; 0 = off. Pinned chats are kept. */
+  autoArchiveDays: number
+  /** Move chats untouched for this many days to the recycle bin once a day; 0 = off. Pinned are kept. */
+  autoTrashDays: number
+  /** Sidebar: chats grouped by project, or all chats by time. */
+  sidebarView: 'projects' | 'recent'
 }
 
 /** An open tab, kept so it comes back after a restart. Only tabs with a session are kept. */
@@ -219,9 +251,10 @@ export interface DeckApi {
   /** Removes a folder from the list. Its sessions stay on disk. */
   removeProject(path: string): Promise<void>
   /** Chats of one project, newest first: the newest 30, or all with all = true. */
-  listSessions(dir: string, all?: boolean): Promise<SessionSummary[]>
+  /** Every chat of one project, newest first, with pinned / archived / clutter flags. */
+  listSessions(dir: string): Promise<SessionSummary[]>
   /** Sidebar search over every project: titles only, or the message text too. */
-  searchChats(query: string, inMessages: boolean): Promise<ChatHit[]>
+  searchChats(query: string, inMessages: boolean, includeHidden?: boolean): Promise<ChatHit[]>
   history(sessionId: string, dir: string): Promise<ChatItem[]>
   /** Chats from every project, newest first, for the @ picker. */
   listAllChats(): Promise<ChatListing[]>
@@ -248,7 +281,22 @@ export interface DeckApi {
   setSettings(patch: Partial<MainSettings>): Promise<MainSettings>
   renameChat(sessionId: string, dir: string, title: string): Promise<void>
   /** Deletes the chat's transcript from disk. */
-  deleteChat(sessionId: string, dir: string): Promise<void>
+  /** Moves chats to the recycle bin; pinned, open and just-changed chats are kept. */
+  trashChats(sessionIds: string[]): Promise<TrashResult>
+  setPinned(sessionId: string, pinned: boolean): Promise<void>
+  setArchived(sessionIds: string[], archived: boolean): Promise<void>
+  /** Every chat with its size on disk, for the storage screen. */
+  chatUsage(): Promise<ChatUsage[]>
+  /** Claude Code's own cleanupPeriodDays from ~/.claude/settings.json; null = not set. */
+  getClaudeCleanup(): Promise<number | null>
+  setClaudeCleanup(days: number | null): Promise<void>
+  /** Opens a folder in Explorer. */
+  showFolder(path: string): Promise<void>
+  copyText(text: string): void
+  /** Chats changed on disk (new, removed, written to). */
+  onChatsChanged(listener: () => void): () => void
+  /** Something happened on its own, e.g. auto-archive; a line for the person. */
+  onNotice(listener: (text: string) => void): () => void
   /** Moves a closed chat to another project folder. */
   moveChat(sessionId: string, fromDir: string, toDir: string): Promise<void>
   /** Folder picker without adding the folder to the project list; null when cancelled. */

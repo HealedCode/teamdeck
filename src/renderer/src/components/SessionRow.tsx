@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectInfo, SessionSummary } from '../../../shared/types'
 import { relativeTime } from '../util'
+import { JUNK_LABEL } from '../chatLabels'
+
+export type RowChange =
+  | { kind: 'rename'; title: string }
+  | { kind: 'delete' }
+  | { kind: 'move'; toDir: string }
+  | { kind: 'marks' }
 
 interface Props {
   s: SessionSummary
@@ -10,11 +17,14 @@ interface Props {
   active: boolean
   /** Open in a tab: it can be renamed, but not moved or deleted. */
   open: boolean
+  /** Working or waiting for an answer, when open in a tab. */
+  status?: 'running' | 'waiting' | null
+  /** Shown under the project name in the flat "Recent" list. */
+  showProject?: boolean
   onOpen: () => void
-  /** Something changed on disk; the lists reload. toDir is set after a move. */
-  onChanged: (
-    change: { kind: 'rename'; title: string } | { kind: 'delete' } | { kind: 'move'; toDir: string }
-  ) => void
+  onFork: () => void
+  /** Something changed on disk or in the marks; the lists reload. */
+  onChanged: (change: RowChange) => void
 }
 
 const errorText = (err: unknown): string =>
@@ -22,14 +32,17 @@ const errorText = (err: unknown): string =>
     ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
     : String(err)
 
-/** One chat in the sidebar, with a ⋯ menu to rename, move or delete it. */
+/** One chat in the sidebar, with a ⋯ menu (also on right-click) for everything you can do with it. */
 export function SessionRow({
   s,
   project,
   projects,
   active,
   open,
+  status,
+  showProject,
   onOpen,
+  onFork,
   onChanged
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<null | 'main' | 'move'>(null)
@@ -59,34 +72,38 @@ export function SessionRow({
 
   const dir = s.cwd ?? project.path
 
+  const act = async (
+    fn: () => Promise<void>,
+    change: RowChange,
+    keepOpen = false
+  ): Promise<void> => {
+    try {
+      await fn()
+      if (!keepOpen) close()
+      onChanged(change)
+    } catch (err) {
+      setError(errorText(err))
+      setMenu((m) => m ?? 'main')
+    }
+  }
+
   const rename = async (): Promise<void> => {
     const next = title.trim()
     setRenaming(false)
     if (!next || next === s.title) return
-    try {
-      await window.api.renameChat(s.sessionId, dir, next)
-      onChanged({ kind: 'rename', title: next })
-    } catch (err) {
-      setError(errorText(err))
-      setMenu('main')
-    }
+    await act(() => window.api.renameChat(s.sessionId, dir, next), { kind: 'rename', title: next })
   }
 
   const move = async (toDir: string | null): Promise<void> => {
-    if (!toDir) return
-    try {
-      await window.api.moveChat(s.sessionId, dir, toDir)
-      close()
-      onChanged({ kind: 'move', toDir })
-    } catch (err) {
-      setError(errorText(err))
-    }
+    if (toDir)
+      await act(() => window.api.moveChat(s.sessionId, dir, toDir), { kind: 'move', toDir })
   }
 
-  const remove = async (): Promise<void> => {
+  const trash = async (): Promise<void> => {
     if (!confirmDelete) return setConfirmDelete(true)
     try {
-      await window.api.deleteChat(s.sessionId, dir)
+      const result = await window.api.trashChats([s.sessionId])
+      if (result.kept.length) return setError(`Kept: ${result.kept[0].reason}.`)
       close()
       onChanged({ kind: 'delete' })
     } catch (err) {
@@ -94,8 +111,17 @@ export function SessionRow({
     }
   }
 
+  const blocked = open ? 'Close the chat first' : s.pinned ? 'Unpin it first' : undefined
+
   return (
-    <div className={`session-row ${menu ? 'menu-open' : ''}`} ref={box}>
+    <div
+      className={`session-row ${menu ? 'menu-open' : ''}`}
+      ref={box}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setMenu('main')
+      }}
+    >
       {renaming ? (
         <input
           className="session-rename"
@@ -112,15 +138,41 @@ export function SessionRow({
           }}
         />
       ) : (
-        <button className={`session ${active ? 'active' : ''}`} onClick={onOpen} title={s.title}>
-          <span className="session-title">{s.title}</span>
+        <button
+          className={`session ${active ? 'active' : ''} ${s.archived ? 'archived' : ''}`}
+          onClick={onOpen}
+          title={`${s.title}${s.hidden ? `\nHidden: ${JUNK_LABEL[s.hidden]}` : ''}`}
+        >
+          {status && (
+            <span
+              className={`status-dot ${status}`}
+              title={status === 'running' ? 'Working' : 'Waiting for you'}
+            />
+          )}
+          {s.pinned && (
+            <svg
+              className="session-pin"
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-label="Pinned"
+            >
+              <path d="M16 3l5 5-3 1-4 4 1 5-2 2-4-5-5 5-1-1 5-5-5-4 2-2 5 1 4-4z" />
+            </svg>
+          )}
+          <span className="session-text">
+            <span className="session-title">{s.title}</span>
+            {showProject && <span className="session-project">{project.name}</span>}
+          </span>
+          {s.hidden && <span className="session-junk">{JUNK_LABEL[s.hidden]}</span>}
           <span className="session-time">{relativeTime(s.lastModified)}</span>
         </button>
       )}
       {!renaming && (
         <button
           className="icon-btn session-more"
-          title="Rename, move or delete"
+          title="Actions"
           onClick={() => (menu ? close() : setMenu('main'))}
         >
           ⋯
@@ -130,6 +182,30 @@ export function SessionRow({
         <div className="session-menu">
           {menu === 'main' ? (
             <>
+              <button
+                onClick={() =>
+                  void act(() => window.api.setPinned(s.sessionId, !s.pinned), { kind: 'marks' })
+                }
+              >
+                {s.pinned ? 'Unpin' : 'Pin to top'}
+              </button>
+              <button
+                onClick={() =>
+                  void act(() => window.api.setArchived([s.sessionId], !s.archived), {
+                    kind: 'marks'
+                  })
+                }
+              >
+                {s.archived ? 'Bring back from archive' : 'Archive'}
+              </button>
+              <button
+                onClick={() => {
+                  close()
+                  onFork()
+                }}
+              >
+                Fork into a new tab
+              </button>
               <button
                 onClick={() => {
                   setTitle(s.title)
@@ -146,13 +222,31 @@ export function SessionRow({
               >
                 Move to project…
               </button>
+              <div className="session-menu-sep" />
+              <button
+                onClick={() => {
+                  void window.api.showFolder(dir)
+                  close()
+                }}
+              >
+                Open folder
+              </button>
+              <button
+                onClick={() => {
+                  window.api.copyText(`cd "${dir}" && claude --resume ${s.sessionId}`)
+                  close()
+                }}
+              >
+                Copy terminal command
+              </button>
+              <div className="session-menu-sep" />
               <button
                 className={`danger ${confirmDelete ? 'confirm' : ''}`}
-                disabled={open}
-                title={open ? 'Close the chat first' : undefined}
-                onClick={() => void remove()}
+                disabled={!!blocked}
+                title={blocked}
+                onClick={() => void trash()}
               >
-                {confirmDelete ? 'Click again to delete for good' : 'Delete'}
+                {confirmDelete ? 'Click again: move to recycle bin' : 'Move to recycle bin'}
               </button>
             </>
           ) : (
@@ -170,9 +264,6 @@ export function SessionRow({
                 ← Back
               </button>
             </>
-          )}
-          {open && (
-            <div className="session-menu-note">Open in a tab: close it to move or delete.</div>
           )}
           {error && <div className="session-menu-error">{error}</div>}
         </div>

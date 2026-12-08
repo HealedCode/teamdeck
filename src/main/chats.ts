@@ -1,14 +1,12 @@
-import {
-  createSdkMcpServer,
-  getSessionMessages,
-  listSessions,
-  tool
-} from '@anthropic-ai/claude-agent-sdk'
+import { createSdkMcpServer, getSessionMessages, tool } from '@anthropic-ai/claude-agent-sdk'
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
 import { homedir } from 'os'
 import { basename, resolve } from 'path'
 import { z } from 'zod'
 import { CHAT_REF_TAG, isInjected } from '../shared/items'
+import { allSessions } from './sessionIndex'
+import { getMeta } from './chatMeta'
+import { tuckedAway } from './chatStore'
 import type { ChatHit, ChatListing, ChatRef } from '../shared/types'
 
 /**
@@ -26,8 +24,7 @@ let listCache: { at: number; list: SDKSessionInfo[] } | null = null
 
 async function sessions(): Promise<SDKSessionInfo[]> {
   if (listCache && Date.now() - listCache.at < 10_000) return listCache.list
-  const list = await listSessions().catch(() => [])
-  list.sort((a, b) => b.lastModified - a.lastModified)
+  const list = await allSessions()
   listCache = { at: Date.now(), list }
   return list
 }
@@ -50,7 +47,11 @@ const listing = (s: SDKSessionInfo): ChatListing => ({
 })
 
 export async function listChats(limit = 200): Promise<ChatListing[]> {
-  return (await sessions()).slice(0, limit).map(listing)
+  const archived = getMeta().archived
+  return (await sessions())
+    .filter((s) => !archived[s.sessionId])
+    .slice(0, limit)
+    .map(listing)
 }
 
 const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -108,10 +109,15 @@ export async function warmChatCache(): Promise<void> {
 }
 
 /** Sidebar search: titles and project folders only (instant), or the text of the messages too. */
-export async function searchChats(query: string, inMessages: boolean): Promise<ChatHit[]> {
+export async function searchChats(
+  query: string,
+  inMessages: boolean,
+  includeHidden = false
+): Promise<ChatHit[]> {
   const ws = words(query)
   if (!ws.length) return []
-  const list = await sessions()
+  const away = includeHidden ? new Set<string>() : await tuckedAway()
+  const list = (await sessions()).filter((s) => !away.has(s.sessionId))
   if (!inMessages) {
     return list
       .filter((s) => {
