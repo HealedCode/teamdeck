@@ -227,13 +227,6 @@ export function Sidebar(props: Props): React.JSX.Element {
           >
             <CheckListIcon size={14} />
           </button>
-          <button
-            className="icon-btn row-action"
-            title="New chat here"
-            onClick={() => onNewChat(p)}
-          >
-            +
-          </button>
         </div>
         {isOpen && (
           <div
