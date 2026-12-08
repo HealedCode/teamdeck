@@ -143,8 +143,11 @@ class Tab {
         model: modelOption(this.model),
         effort: this.effort || undefined,
         // Read-only tools over the person's other chats; they never need a permission prompt.
-        mcpServers: { teamdeck: chatToolsServer(() => this.sessionId) },
-        allowedTools: CHAT_TOOL_NAMES,
+        // Q12: the person decides whether Claude may read other chats, ask first, or not at all.
+        ...(getSettings().chatTools === 'off'
+          ? {}
+          : { mcpServers: { teamdeck: chatToolsServer(() => this.sessionId) } }),
+        ...(getSettings().chatTools === 'on' ? { allowedTools: CHAT_TOOL_NAMES } : {}),
         // Lets the person switch a running tab to "bypass" from the mode menu; the tab still
         // starts in whatever mode they picked.
         allowDangerouslySkipPermissions: true,

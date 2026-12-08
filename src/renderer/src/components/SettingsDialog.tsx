@@ -140,6 +140,47 @@ export function SettingsDialog({
           />
         </div>
 
+        <div className="dialog-section">Other chats</div>
+        <div className="setting">
+          <span>Claude may read your other chats</span>
+          <Select
+            value={settings?.chatTools ?? 'on'}
+            disabled={!settings}
+            onChange={(v) => onChange({ chatTools: v as MainSettings['chatTools'] })}
+            options={[
+              {
+                value: 'on',
+                label: 'Yes',
+                hint: 'When you mention another chat, Claude finds and reads it'
+              },
+              { value: 'ask', label: 'Ask each time', hint: 'A permission card before each read' },
+              { value: 'off', label: 'No', hint: 'Claude does not get the tools at all' }
+            ]}
+          />
+        </div>
+        <div className="setting-hint">
+          Old chats can hold text from web pages or files; reading them brings that text into this
+          chat. Applies to chats you open or start after the change.
+        </div>
+
+        <div className="dialog-section">Updates</div>
+        <div className="setting">
+          <span>Update channel</span>
+          <Select
+            value={settings?.updateChannel ?? 'stable'}
+            disabled={!settings}
+            onChange={(v) => onChange({ updateChannel: v as MainSettings['updateChannel'] })}
+            options={[
+              { value: 'stable', label: 'Stable', hint: 'Tested releases only' },
+              {
+                value: 'beta',
+                label: 'Beta',
+                hint: 'Also the weekly Claude Code updates, a little earlier'
+              }
+            ]}
+          />
+        </div>
+
         <div className="dialog-section">Idle chats</div>
         <div className="setting">
           <span>Free memory of an idle chat after</span>

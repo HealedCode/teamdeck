@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification } from 'electron'
 import { basename, join } from 'path'
+import { statSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type {
@@ -164,7 +165,8 @@ function createWindow(): void {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      // The preload uses only contextBridge, ipcRenderer and webUtils, which work sandboxed (Q10).
+      sandbox: true
     }
   })
 
@@ -306,7 +308,15 @@ function registerIpc(): void {
   ipcMain.handle('chats:usage', () => usage())
   ipcMain.handle('claude:cleanup:get', () => getClaudeCleanup())
   ipcMain.handle('claude:cleanup:set', (_e, days: number | null) => setClaudeCleanup(days))
-  ipcMain.handle('folder:show', (_e, path: string) => shell.openPath(path))
+  // Only folders open; anything else is shown in its folder, so a path from the window never runs a program.
+  ipcMain.handle('folder:show', async (_e, path: string) => {
+    try {
+      if (statSync(String(path)).isDirectory()) return void (await shell.openPath(path))
+    } catch {
+      return
+    }
+    shell.showItemInFolder(path)
+  })
   ipcMain.on('clipboard:write', (_e, text: string) => clipboard.writeText(String(text)))
   // The Windows title-bar buttons are drawn by the system: their colours follow the theme here.
   ipcMain.on('window:theme', (_e, theme: 'dark' | 'light') => {

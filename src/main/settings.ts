@@ -26,7 +26,9 @@ const DEFAULTS: MainSettings = {
   sidebarWidth: 260,
   askBeforeAgents: false,
   agentLimit: 0,
-  idleSleepMinutes: 30
+  idleSleepMinutes: 30,
+  chatTools: 'on',
+  updateChannel: 'stable'
 }
 
 /** Bypass never becomes the default for new chats: one slip would run every new chat unchecked. */

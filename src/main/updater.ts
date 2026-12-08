@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import electronUpdater from 'electron-updater'
 import type { UpdateState } from '../shared/types'
+import { getSettings } from './settings'
 
 const { autoUpdater } = electronUpdater
 const CHECK_EVERY_MS = 30 * 60 * 1000
@@ -12,6 +13,8 @@ let lastCheck = 0
 
 function check(): void {
   lastCheck = Date.now()
+  // The beta channel also takes prereleases (the weekly SDK updates); stable skips them (O4).
+  autoUpdater.allowPrerelease = getSettings().updateChannel === 'beta'
   autoUpdater.checkForUpdates().catch((err) => console.error('[updater]', err?.message ?? err))
 }
 

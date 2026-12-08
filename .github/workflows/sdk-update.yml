@@ -1,6 +1,8 @@
-# Once a week: when a newer Claude Agent SDK is out, update it and release TeamDeck.
+# Once a week: when a newer Claude Agent SDK is out, update it and release TeamDeck as a beta.
 # The SDK carries the Claude Code that TeamDeck runs, so this is how new models,
 # effort levels and slash commands reach installed copies of the app.
+# Beta = GitHub prerelease: only copies set to the beta channel install it. To ship it to
+# everyone after trying it: gh release edit vX.Y.Z --prerelease=false
 name: SDK update
 
 on:
@@ -45,6 +47,8 @@ jobs:
           npm ci
           npm install "@anthropic-ai/claude-agent-sdk@${{ steps.check.outputs.latest }}" --save
           npm run typecheck
+          npm run lint
+          npm test
           npx electron-vite build
 
       - name: Commit, tag and push
@@ -66,4 +70,5 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.bump.outputs.tag }}
+      prerelease: true
     secrets: inherit

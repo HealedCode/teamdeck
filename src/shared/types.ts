@@ -254,6 +254,10 @@ export interface MainSettings {
   agentLimit: number
   /** Stop a chat's Claude Code process after this many idle minutes; 0 = never (PF8). */
   idleSleepMinutes: number
+  /** Tools that read the person's other chats: allowed, asked each time, or not offered (Q12). */
+  chatTools: 'on' | 'ask' | 'off'
+  /** stable: tested releases only; beta: also the weekly Claude Code updates (O4). */
+  updateChannel: 'stable' | 'beta'
 }
 
 /** An open tab, kept so it comes back after a restart. Only tabs with a session are kept. */
