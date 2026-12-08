@@ -108,12 +108,38 @@ export interface PermissionReply {
   message?: string
 }
 
-/** Settings kept by the main process. */
+/** All app settings, kept by the main process in one file. */
 export interface MainSettings {
+  /** Format version of the settings file. */
+  version: number
+  /** The renderer handed over its old localStorage defaults. */
+  migrated: boolean
   /** Desktop notifications when Claude finishes or asks while the window is in the background. */
   notifications: boolean
   /** Model for subagents; empty means the same as the chat. */
   agentModel: string
+  /** New chats start with these. A tab's own menus change only that tab. */
+  defaultModel: string
+  defaultEffort: Effort
+  /** Never bypassPermissions: the main process refuses it as a default. */
+  defaultMode: PermissionMode
+  sidebarOpen: boolean
+}
+
+/** An open tab, kept so it comes back after a restart. Only tabs with a session are kept. */
+export interface SavedTab {
+  sessionId: string
+  cwd: string
+  title: string
+  mode: PermissionMode
+  modelChoice: string
+  effortChoice: Effort
+}
+
+export interface SavedTabs {
+  tabs: SavedTab[]
+  /** Index of the front tab in tabs, or -1. */
+  active: number
 }
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'plan' | 'bypassPermissions'
@@ -203,8 +229,22 @@ export interface DeckApi {
   send(tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void>
   interrupt(tabId: string): Promise<void>
   closeTab(tabId: string): Promise<void>
-  respondPermission(tabId: string, requestId: string, decision: PermissionDecision, reply?: PermissionReply): Promise<void>
+  respondPermission(
+    tabId: string,
+    requestId: string,
+    decision: PermissionDecision,
+    reply?: PermissionReply
+  ): Promise<void>
   getSettings(): Promise<MainSettings>
+  loadTabs(): Promise<SavedTabs | null>
+  saveTabs(tabs: SavedTabs): Promise<void>
+  /** Writes a window error to the log file. */
+  logError(source: string, message: string): void
+  openLogs(): Promise<void>
+  /** True when the chat of a tab that has not started yet changed outside TeamDeck in the last minute. */
+  chatOpenElsewhere(tabId: string): Promise<boolean>
+  /** "Install when chats finish" was chosen; the app restarts once every tab is idle. */
+  onInstallPending(listener: (pending: boolean) => void): () => void
   setSettings(patch: Partial<MainSettings>): Promise<MainSettings>
   renameChat(sessionId: string, dir: string, title: string): Promise<void>
   /** Deletes the chat's transcript from disk. */

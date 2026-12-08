@@ -1,7 +1,8 @@
 import { app } from 'electron'
 import { listSessions } from '@anthropic-ai/claude-agent-sdk'
 import { existsSync } from 'fs'
-import { readdir, readFile, writeFile } from 'fs/promises'
+import { readdir, readFile, rename } from 'fs/promises'
+import { writeJson } from './fileStore'
 import { homedir } from 'os'
 import { basename, join, resolve, sep } from 'path'
 import type { ProjectInfo } from '../shared/types'
@@ -29,12 +30,14 @@ async function readStore(): Promise<Store> {
       hidden: Array.isArray(data.hidden) ? data.hidden : []
     }
   } catch {
+    // An unreadable file is set aside rather than overwritten by the next save.
+    if (existsSync(storeFile())) await rename(storeFile(), `${storeFile()}.broken`).catch(() => {})
     return { added: [], hidden: [] }
   }
 }
 
 async function writeStore(store: Store): Promise<void> {
-  await writeFile(storeFile(), JSON.stringify(store, null, 2))
+  await writeJson(storeFile(), store)
 }
 
 /** Windows paths compare without case and trailing slashes. */

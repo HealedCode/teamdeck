@@ -33,6 +33,8 @@ import { proxiedEnv } from './proxy'
 import { CHAT_TOOL_NAMES, attachedChatBlock, chatToolsServer } from './chats'
 import { refreshCatalog } from './catalog'
 import { getSettings } from './settings'
+import { findChatFile } from './chatFiles'
+import { stat } from 'fs/promises'
 
 /**
  * In a packaged app the SDK's bundled claude binary sits in app.asar.unpacked, where the
@@ -92,6 +94,8 @@ class Tab {
     (decision: PermissionDecision, reply?: PermissionReply) => void
   >()
   private q: Query | null = null
+  /** Counts Claude Code processes this tab started; a new one replaces a dead one. */
+  private generation = 0
   private mode: PermissionMode
   private sessionId: string | null
   private model: string
@@ -114,11 +118,13 @@ class Tab {
    */
   private ensureStarted(): Query {
     if (this.q) return this.q
+    this.started = true
     this.q = query({
-      prompt: this.input(),
+      prompt: this.input(this.generation),
       options: {
         cwd: this.args.cwd,
-        resume: this.args.resumeSessionId,
+        // After a restart this is the session the tab already runs, not only the one it opened with.
+        resume: this.sessionId ?? undefined,
         env: {
           ...proxiedEnv(),
           ...(getSettings().agentModel
@@ -146,13 +152,16 @@ class Tab {
     return this.q
   }
 
-  private async *input(): AsyncGenerator<SDKUserMessage> {
-    while (!this.closed) {
+  private async *input(generation: number): AsyncGenerator<SDKUserMessage> {
+    while (!this.closed && generation === this.generation) {
       while (this.queue.length) yield this.queue.shift()!
       await new Promise<void>((resolve) => (this.wake = resolve))
       this.wake = null
     }
   }
+
+  /** True once this tab has started Claude Code; used by the "open elsewhere" check. */
+  started = false
 
   async send(text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void> {
     this.lastCommand = /^\/\S+/.exec(text.trim())?.[0] ?? null
@@ -261,6 +270,7 @@ class Tab {
       for await (const m of q) this.handle(m)
     } catch (err) {
       if (!this.closed) {
+        console.error(`[tab ${this.id}] Claude Code stopped:`, err)
         this.emit(this.id, {
           type: 'items',
           items: [
@@ -270,8 +280,15 @@ class Tab {
         this.emit(this.id, { type: 'status', status: 'error' })
       }
       return
+    } finally {
+      // The process is gone: the next message starts a new one that resumes this session.
+      if (this.q === q) {
+        this.q = null
+        this.generation++
+        this.wake?.()
+      }
     }
-    this.emit(this.id, { type: 'status', status: 'closed' })
+    if (!this.closed) this.emit(this.id, { type: 'status', status: 'closed' })
   }
 
   // Subagents. Each Agent tool call in the main conversation gets one card; an agent that
@@ -523,8 +540,39 @@ class Tab {
 
 export class SessionManager {
   private tabs = new Map<string, Tab>()
+  /** Session id → when a tab of this app last worked in it. */
+  private ownWrites = new Map<string, number>()
+  private readonly emit: Emit
 
-  constructor(private readonly emit: Emit) {}
+  constructor(emit: Emit) {
+    this.emit = (tabId, event) => {
+      if (event.type === 'status' || event.type === 'items') {
+        const session = this.tabs.get(tabId)?.session
+        if (session) this.ownWrites.set(session, Date.now())
+      }
+      emit(tabId, event)
+    }
+  }
+
+  /** A chat this app just wrote itself, e.g. a fork: not a sign that someone else has it open. */
+  markOwn(sessionId: string): void {
+    this.ownWrites.set(sessionId, Date.now())
+  }
+
+  /**
+   * True when a tab is about to resume a chat whose file changed in the last minute without this
+   * app: most likely it is open in a terminal, and two writers would tangle its history.
+   */
+  async openElsewhere(tabId: string): Promise<boolean> {
+    const tab = this.tabs.get(tabId)
+    const session = tab?.session
+    if (!tab || tab.started || !session) return false
+    const file = await findChatFile(session)
+    if (!file) return false
+    const changed = (await stat(file)).mtimeMs
+    const ours = this.ownWrites.get(session) ?? 0
+    return Date.now() - changed < 60_000 && changed > ours + 2_000
+  }
 
   start(args: StartTabArgs): string {
     const id = uid()

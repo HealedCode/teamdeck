@@ -6,10 +6,13 @@ import type {
   PermissionMode,
   ProjectInfo,
   ProxyStatus,
+  MainSettings,
+  SavedTabs,
   SessionSummary,
   UpdateState
 } from '../../shared/types'
 import { ChatView } from './components/ChatView'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Composer } from './components/Composer'
 import { ModelMenu } from './components/ModelMenu'
 import { ActivityPanel } from './components/ActivityPanel'
@@ -18,13 +21,17 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
+import type { ComposerDraft } from './components/Composer'
 import { shortPath } from './util'
 
 const POLL_MS = 5000
-const MODE_KEY = 'teamdeck.permissionMode'
-const MODEL_KEY = 'teamdeck.model'
-const EFFORT_KEY = 'teamdeck.effort'
-const SIDEBAR_KEY = 'teamdeck.sidebar'
+/** Where older versions kept chat defaults; read once and handed to the main process. */
+const OLD_KEYS = {
+  mode: 'teamdeck.permissionMode',
+  model: 'teamdeck.model',
+  effort: 'teamdeck.effort',
+  sidebar: 'teamdeck.sidebar'
+}
 
 const MODES: { value: PermissionMode; label: string; hint: string }[] = [
   { value: 'default', label: 'Ask', hint: 'Ask before edits and commands' },
@@ -34,24 +41,59 @@ const MODES: { value: PermissionMode; label: string; hint: string }[] = [
   { value: 'bypassPermissions', label: 'Bypass', hint: 'Never ask. Anything runs.' }
 ]
 
-function loadDefaultMode(): PermissionMode {
-  const saved = localStorage.getItem(MODE_KEY) as PermissionMode | null
-  return MODES.some((m) => m.value === saved) ? saved! : 'acceptEdits'
+const EFFORTS: Effort[] = ['', 'low', 'medium', 'high', 'xhigh', 'max']
+const EMPTY_DRAFT: ComposerDraft = { text: '', images: [], refs: [] }
+
+const errorText = (err: unknown): string =>
+  err instanceof Error
+    ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    : String(err)
+
+/** Hands localStorage defaults of older versions to the main process, once. */
+async function loadSettings(): Promise<MainSettings> {
+  const settings = await window.api.getSettings()
+  if (settings.migrated) return settings
+  const mode = localStorage.getItem(OLD_KEYS.mode) as PermissionMode | null
+  const effort = localStorage.getItem(OLD_KEYS.effort) as Effort | null
+  const next = await window.api.setSettings({
+    migrated: true,
+    ...(mode && MODES.some((m) => m.value === mode) ? { defaultMode: mode } : {}),
+    ...(localStorage.getItem(OLD_KEYS.model)
+      ? { defaultModel: localStorage.getItem(OLD_KEYS.model)! }
+      : {}),
+    ...(effort !== null && EFFORTS.includes(effort) ? { defaultEffort: effort } : {}),
+    ...(localStorage.getItem(OLD_KEYS.sidebar)
+      ? { sidebarOpen: localStorage.getItem(OLD_KEYS.sidebar) !== 'closed' }
+      : {})
+  })
+  Object.values(OLD_KEYS).forEach((k) => localStorage.removeItem(k))
+  return next
 }
 
-const loadDefaultModel = (): string => localStorage.getItem(MODEL_KEY) || 'default'
-const EFFORTS: Effort[] = ['', 'low', 'medium', 'high', 'xhigh', 'max']
-const loadDefaultEffort = (): Effort => {
-  const saved = localStorage.getItem(EFFORT_KEY) as Effort | null
-  return saved && EFFORTS.includes(saved) ? saved : ''
+let restoreStarted = false
+/** Sessions open in a tab or being opened, kept in step at once: state lags one render behind. */
+const opening = new Set<string>()
+
+/** A tab closed with ×, kept for Ctrl+Shift+T. */
+interface ClosedTab {
+  sessionId: string | null
+  cwd: string
+  title: string
 }
 
 function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(reducer, initialState)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(
-    () => localStorage.getItem(SIDEBAR_KEY) !== 'closed'
-  )
+  const [settings, setSettings] = useState<MainSettings | null>(null)
+  const settingsRef = useRef<MainSettings | null>(null)
+  useEffect(() => {
+    settingsRef.current = settings
+  })
+  const sidebarOpen = settings?.sidebarOpen ?? true
+  const [installPending, setInstallPending] = useState(false)
+  const closedTabs = useRef<ClosedTab[]>([])
+  /** Saving waits until the saved tabs came back, or it would overwrite them with nothing. */
+  const restored = useRef(false)
   /** On a narrow window the pool panel is hidden and opens over the chat. */
   const [poolOpen, setPoolOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -61,12 +103,12 @@ function App(): React.JSX.Element {
     return window.api.onCatalog(setCatalog)
   }, [])
 
-  const toggleSidebar = (): void => {
-    setSidebarOpen((open) => {
-      localStorage.setItem(SIDEBAR_KEY, open ? 'closed' : 'open')
-      return !open
-    })
+  const saveSettings = (patch: Partial<MainSettings>): void => {
+    void window.api.setSettings(patch).then(setSettings)
   }
+  const toggleSidebar = (): void => saveSettings({ sidebarOpen: !sidebarOpen })
+
+  useEffect(() => window.api.onInstallPending(setInstallPending), [])
   const [proxy, setProxy] = useState<ProxyStatus | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -115,45 +157,132 @@ function App(): React.JSX.Element {
     })
   }, [])
 
-  const openTab = useCallback(async (cwd: string, title: string, resume?: SessionSummary) => {
-    setBanner(null)
-    try {
-      let items: ChatItem[] = []
-      if (resume) items = await window.api.history(resume.sessionId, cwd)
-      const mode = loadDefaultMode()
-      const model = loadDefaultModel()
-      const effort = loadDefaultEffort()
-      const { tabId } = await window.api.startTab({
-        cwd,
-        resumeSessionId: resume?.sessionId,
-        permissionMode: mode,
-        model,
-        effort
-      })
-      dispatch({
-        type: 'open',
-        tab: {
-          id: tabId,
-          title,
+  const openTab = useCallback(
+    async (
+      cwd: string,
+      title: string,
+      resume?: SessionSummary,
+      choices?: { mode: PermissionMode; model: string; effort: Effort; draft?: ComposerDraft }
+    ) => {
+      setBanner(null)
+      // Never two tabs on one chat: the same session would get two writers.
+      const openAlready =
+        resume && stateRef.current.tabs.find((t) => t.sessionId === resume.sessionId)
+      if (openAlready) {
+        dispatch({ type: 'activate', tabId: openAlready.id })
+        return openAlready.id
+      }
+      if (resume && opening.has(resume.sessionId)) return null
+      if (resume) opening.add(resume.sessionId)
+      try {
+        let items: ChatItem[] = []
+        if (resume) items = await window.api.history(resume.sessionId, cwd)
+        const defaults = settingsRef.current ?? (await window.api.getSettings())
+        const mode = choices?.mode ?? defaults.defaultMode
+        const model = choices?.model ?? defaults.defaultModel
+        const effort = choices?.effort ?? defaults.defaultEffort
+        const { tabId } = await window.api.startTab({
           cwd,
-          sessionId: resume?.sessionId ?? null,
-          model: null,
-          items,
-          draft: '',
-          status: 'idle',
-          permissions: [],
-          mode,
-          modelChoice: model,
-          effortChoice: effort,
-          agents: {}
-        }
-      })
-    } catch (err) {
-      setBanner(
-        err instanceof Error
-          ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-          : String(err)
-      )
+          resumeSessionId: resume?.sessionId,
+          permissionMode: mode,
+          model,
+          effort
+        })
+        dispatch({
+          type: 'open',
+          tab: {
+            id: tabId,
+            title,
+            cwd,
+            sessionId: resume?.sessionId ?? null,
+            model: null,
+            items,
+            draft: '',
+            status: 'idle',
+            permissions: [],
+            mode,
+            modelChoice: model,
+            effortChoice: effort,
+            agents: {},
+            composer: choices?.draft ?? EMPTY_DRAFT
+          }
+        })
+        return tabId
+      } catch (err) {
+        if (resume) opening.delete(resume.sessionId)
+        setBanner(errorText(err))
+        return null
+      }
+    },
+    []
+  )
+
+  // Settings first (with the one-time hand-over), then the tabs open at the last quit (R1).
+  useEffect(() => {
+    // Once per window: React may run this effect twice in development.
+    if (restoreStarted) return
+    restoreStarted = true
+    void (async () => {
+      const loaded = await loadSettings()
+      setSettings(loaded)
+      settingsRef.current = loaded
+      const saved = await window.api.loadTabs().catch(() => null)
+      const ids: (string | null)[] = []
+      for (const t of saved?.tabs ?? []) {
+        ids.push(
+          await openTab(
+            t.cwd,
+            t.title,
+            { sessionId: t.sessionId, title: t.title, lastModified: 0, cwd: t.cwd },
+            {
+              // A tab never comes back in Bypass: after a restart it asks again, as claude --resume does.
+              mode: t.mode === 'bypassPermissions' ? loaded.defaultMode : t.mode,
+              model: t.modelChoice,
+              effort: t.effortChoice
+            }
+          )
+        )
+      }
+      const front = saved && saved.active >= 0 ? ids[saved.active] : null
+      if (front) dispatch({ type: 'activate', tabId: front })
+      restored.current = true
+    })()
+  }, [openTab])
+
+  // Keep the open tabs on disk: only those with a session, without their messages.
+  const savedShape = JSON.stringify({
+    tabs: state.tabs
+      .filter((t) => t.sessionId)
+      .map((t) => ({
+        sessionId: t.sessionId!,
+        cwd: t.cwd,
+        title: t.title,
+        mode: t.mode,
+        modelChoice: t.modelChoice,
+        effortChoice: t.effortChoice
+      })),
+    active: state.tabs.filter((t) => t.sessionId).findIndex((t) => t.id === state.activeTabId)
+  })
+  useEffect(() => {
+    if (!restored.current) return
+    const timer = setTimeout(
+      () => void window.api.saveTabs(JSON.parse(savedShape) as SavedTabs),
+      400
+    )
+    return () => clearTimeout(timer)
+  }, [savedShape])
+
+  // Errors in the window go to the log file (Q6).
+  useEffect(() => {
+    const onError = (e: ErrorEvent): void =>
+      window.api.logError('window', `${e.message} at ${e.filename}:${e.lineno}`)
+    const onRejection = (e: PromiseRejectionEvent): void =>
+      window.api.logError('window', `unhandled rejection: ${String(e.reason?.stack ?? e.reason)}`)
+    window.addEventListener('error', onError)
+    window.addEventListener('unhandledrejection', onRejection)
+    return () => {
+      window.removeEventListener('error', onError)
+      window.removeEventListener('unhandledrejection', onRejection)
     }
   }, [])
 
@@ -164,18 +293,20 @@ function App(): React.JSX.Element {
   const forkChat = async (
     tab: { sessionId: string | null; cwd: string; title: string },
     upToUuid?: string
-  ): Promise<void> => {
-    if (!tab.sessionId) return
+  ): Promise<string | null> => {
+    if (!tab.sessionId) return null
     try {
       const { sessionId } = await window.api.forkChat(tab.sessionId, tab.cwd, upToUuid)
       const title = `Fork · ${tab.title.replace(/^(Fork|New) · /, '')}`
-      await openTab(tab.cwd, title, { sessionId, title, lastModified: Date.now(), cwd: tab.cwd })
+      return await openTab(tab.cwd, title, {
+        sessionId,
+        title,
+        lastModified: Date.now(),
+        cwd: tab.cwd
+      })
     } catch (err) {
-      setBanner(
-        err instanceof Error
-          ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-          : String(err)
-      )
+      setBanner(errorText(err))
+      return null
     }
   }
 
@@ -186,9 +317,47 @@ function App(): React.JSX.Element {
   }
 
   const closeTab = (tabId: string): void => {
+    const tab = state.tabs.find((t) => t.id === tabId)
+    if (!tab) return
+    if (
+      tab.status === 'running' &&
+      !window.confirm(`"${tab.title}" is still working. Close it and stop Claude?`)
+    )
+      return
+    closedTabs.current.push({ sessionId: tab.sessionId, cwd: tab.cwd, title: tab.title })
+    if (closedTabs.current.length > 20) closedTabs.current.shift()
     void window.api.closeTab(tabId)
+    if (tab.sessionId) opening.delete(tab.sessionId)
     dispatch({ type: 'close', tabId })
   }
+
+  const reopenClosed = (): void => {
+    const last = closedTabs.current.pop()
+    if (!last) return
+    const open = last.sessionId && state.tabs.find((t) => t.sessionId === last.sessionId)
+    if (open) return dispatch({ type: 'activate', tabId: open.id })
+    void openTab(
+      last.cwd,
+      last.title,
+      last.sessionId
+        ? { sessionId: last.sessionId, title: last.title, lastModified: 0, cwd: last.cwd }
+        : undefined
+    )
+  }
+  const reopenRef = useRef(reopenClosed)
+  useEffect(() => {
+    reopenRef.current = reopenClosed
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && e.shiftKey && e.code === 'KeyT') {
+        e.preventDefault()
+        reopenRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const active = state.tabs.find((t) => t.id === state.activeTabId) ?? null
   const offline = proxy !== null && !proxy.online
@@ -270,6 +439,11 @@ function App(): React.JSX.Element {
             )}
           </div>
         )}
+        {installPending && (
+          <div className="notice update banner">
+            The update installs as soon as the working chats finish.
+          </div>
+        )}
         {banner && (
           <div className="notice danger banner">
             {banner}
@@ -328,12 +502,10 @@ function App(): React.JSX.Element {
                 effort={active.effortChoice}
                 running={active.model}
                 onModel={(model) => {
-                  localStorage.setItem(MODEL_KEY, model)
                   dispatch({ type: 'model', tabId: active.id, model })
                   window.api.setModel(active.id, model).catch((err) => setBanner(String(err)))
                 }}
                 onEffort={(effort) => {
-                  localStorage.setItem(EFFORT_KEY, effort)
                   dispatch({ type: 'effort', tabId: active.id, effort })
                   window.api.setEffort(active.id, effort).catch((err) => setBanner(String(err)))
                 }}
@@ -344,7 +516,6 @@ function App(): React.JSX.Element {
                 title={MODES.find((m) => m.value === active.mode)?.hint}
                 onChange={(e) => {
                   const mode = e.target.value as PermissionMode
-                  localStorage.setItem(MODE_KEY, mode)
                   dispatch({ type: 'mode', tabId: active.id, mode })
                   window.api.setMode(active.id, mode).catch((err) => setBanner(String(err)))
                 }}
@@ -356,23 +527,29 @@ function App(): React.JSX.Element {
                 ))}
               </select>
             </div>
-            <ChatView
-              key={`chat-${active.id}`}
-              tab={active}
-              onFork={(uuid) => void forkChat(active, uuid)}
-              onMode={(mode) => dispatch({ type: 'mode', tabId: active.id, mode })}
-            />
+            <ErrorBoundary key={`boundary-${active.id}`} where="chat">
+              <ChatView
+                key={`chat-${active.id}`}
+                tab={active}
+                onFork={(uuid) => void forkChat(active, uuid)}
+                onMode={(mode) => dispatch({ type: 'mode', tabId: active.id, mode })}
+              />
+            </ErrorBoundary>
             <Composer
               key={active.id}
               tabId={active.id}
               sessionId={active.sessionId}
               commands={catalog?.commands ?? []}
               running={active.status === 'running'}
-              disabled={offline || active.status === 'closed' || active.status === 'error'}
-              disabledReason={
-                offline
-                  ? 'teamclaude is offline — start it with: teamclaude server'
-                  : 'This session has ended'
+              disabled={offline}
+              disabledReason="teamclaude is offline — start it with: teamclaude server"
+              stopped={active.status === 'closed' || active.status === 'error'}
+              draft={active.composer}
+              onDraft={(draft) => dispatch({ type: 'composer', tabId: active.id, draft })}
+              onCopyInstead={(draft) =>
+                void forkChat(active).then(
+                  (tabId) => tabId && dispatch({ type: 'composer', tabId, draft })
+                )
               }
             />
           </>
@@ -400,7 +577,8 @@ function App(): React.JSX.Element {
         <SettingsDialog
           catalog={catalog}
           modes={MODES}
-          keys={{ model: MODEL_KEY, effort: EFFORT_KEY, mode: MODE_KEY }}
+          settings={settings}
+          onChange={saveSettings}
           onClose={() => setSettingsOpen(false)}
         />
       )}

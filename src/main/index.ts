@@ -8,6 +8,7 @@ import type {
   ImageAttachment,
   PermissionDecision,
   PermissionReply,
+  SavedTabs,
   MainSettings,
   PermissionMode,
   StartTabArgs,
@@ -17,6 +18,8 @@ import { captureScreenshot } from './screenshot'
 import { listChats, searchChats, warmChatCache } from './chats'
 import { deleteChat, moveChat, renameChat } from './chatFiles'
 import { getSettings, setSettings } from './settings'
+import { captureMainLogs, log, logDir } from './log'
+import { readJson, writeJson } from './fileStore'
 import { addProject, listProjects, removeProject } from './projects'
 import { DASHBOARD_URL, getProxyStatus, proxiedEnv } from './proxy'
 import { SessionManager, claudeExecutable, fork, history, summaries } from './sessions'
@@ -36,6 +39,43 @@ const sessions = new SessionManager((tabId: string, event: TabEvent) => {
 /** Tabs that were working, so a later "idle" means a finished turn. */
 const working = new Set<string>()
 
+/** Set when the person agreed to stop working chats: the window may close, the update may install. */
+let quitting = false
+/** "Install when chats finish" was chosen; installs as soon as no tab works. */
+let installWhenIdle = false
+
+function installNow(): void {
+  quitting = true
+  installUpdate()
+}
+
+/** Restart to update, but never in the middle of a working chat without asking. */
+async function requestInstall(): Promise<void> {
+  if (working.size === 0) return installNow()
+  const n = working.size
+  const options = {
+    type: 'warning' as const,
+    buttons: ['Install when they finish', 'Install now', 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+    message: `${n} ${n === 1 ? 'chat is' : 'chats are'} still working`,
+    detail:
+      'Installing now stops them mid-task. Their history stays on disk and they can be continued.'
+  }
+  const { response } = mainWindow
+    ? await dialog.showMessageBox(mainWindow, options)
+    : await dialog.showMessageBox(options)
+  if (response === 1) installNow()
+  if (response === 0) {
+    installWhenIdle = true
+    mainWindow?.webContents.send('app:install-pending', true)
+  }
+}
+
+function afterStatus(): void {
+  if (installWhenIdle && working.size === 0) installNow()
+}
+
 /**
  * A desktop notification when Claude finishes or needs a decision while the window is not
  * in front. Clicking it brings the window back on that tab.
@@ -43,6 +83,7 @@ const working = new Set<string>()
 function notifyIfAway(tabId: string, event: TabEvent): void {
   if (event.type === 'status' && event.status === 'running') working.add(tabId)
   const finished = event.type === 'status' && event.status !== 'running' && working.delete(tabId)
+  if (event.type === 'status') afterStatus()
   const asks = event.type === 'permission'
   if (!(finished || asks) || !mainWindow || mainWindow.isFocused() || !Notification.isSupported())
     return
@@ -96,6 +137,24 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => (mainWindow = null))
+  // Closing the window while chats work asks first: quitting stops them mid-task.
+  mainWindow.on('close', (e) => {
+    if (quitting || working.size === 0 || !mainWindow) return
+    const n = working.size
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Keep working', 'Quit anyway'],
+      defaultId: 0,
+      cancelId: 0,
+      message: `${n} ${n === 1 ? 'chat is' : 'chats are'} still working`,
+      detail: 'Quitting stops them mid-task. Their history stays on disk and they can be continued.'
+    })
+    if (choice === 1) quitting = true
+    else e.preventDefault()
+  })
+  mainWindow.webContents.on('render-process-gone', (_e, details) =>
+    log('error', 'window', `render process gone: ${details.reason}`)
+  )
   mainWindow.on('focus', () => checkOnFocus())
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -112,7 +171,7 @@ function createWindow(): void {
 
 function registerIpc(): void {
   ipcMain.handle('app:version', () => app.getVersion())
-  ipcMain.handle('app:install-update', () => installUpdate())
+  ipcMain.handle('app:install-update', () => requestInstall())
   ipcMain.handle('proxy:status', () => getProxyStatus())
   ipcMain.handle('proxy:dashboard', () => shell.openExternal(DASHBOARD_URL))
   ipcMain.handle('projects:list', () => listProjects())
@@ -155,7 +214,18 @@ function registerIpc(): void {
       sessions.send(tabId, text, images, refs ?? [])
   )
   ipcMain.handle('tab:interrupt', (_e, tabId: string) => sessions.interrupt(tabId))
-  ipcMain.handle('tab:close', (_e, tabId: string) => sessions.close(tabId))
+  ipcMain.handle('tab:close', (_e, tabId: string) => {
+    working.delete(tabId)
+    afterStatus()
+    return sessions.close(tabId)
+  })
+  ipcMain.handle('tab:open-elsewhere', (_e, tabId: string) => sessions.openElsewhere(tabId))
+  ipcMain.handle('tabs:load', () => readJson<SavedTabs>(tabsFile()))
+  ipcMain.handle('tabs:save', (_e, tabs: SavedTabs) => writeJson(tabsFile(), tabs))
+  ipcMain.on('log:error', (_e, source: string, message: string) =>
+    log('error', String(source).slice(0, 40), String(message).slice(0, 4000))
+  )
+  ipcMain.handle('logs:open', () => shell.openPath(logDir()))
   ipcMain.handle(
     'tab:permission',
     (_e, tabId: string, requestId: string, decision: PermissionDecision, reply?: PermissionReply) =>
@@ -190,8 +260,13 @@ function registerIpc(): void {
   ipcMain.handle('tab:stop-agent', (_e, tabId: string, toolUseId: string) =>
     sessions.stopAgent(tabId, toolUseId)
   )
-  ipcMain.handle('sessions:fork', (_e, sessionId: string, dir: string, upToUuid?: string) =>
-    fork(sessionId, dir, upToUuid)
+  ipcMain.handle(
+    'sessions:fork',
+    async (_e, sessionId: string, dir: string, upToUuid?: string) => {
+      const forked = await fork(sessionId, dir, upToUuid)
+      sessions.markOwn(forked.sessionId)
+      return forked
+    }
   )
   ipcMain.handle('tab:model', (_e, tabId: string, model: string) => sessions.setModel(tabId, model))
   ipcMain.handle('tab:effort', (_e, tabId: string, effort: Effort) =>
@@ -200,6 +275,10 @@ function registerIpc(): void {
   ipcMain.handle('catalog:get', () => getCatalog())
   ipcMain.handle('screenshot:capture', () => captureScreenshot())
 }
+
+const tabsFile = (): string => join(app.getPath('userData'), 'tabs.json')
+
+captureMainLogs()
 
 app.whenReady().then(() => {
   // Must match electron-builder's appId: Windows ties notifications to the Start menu shortcut's id.

@@ -1,27 +1,45 @@
 import { app } from 'electron'
-import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import type { MainSettings } from '../shared/types'
+import type { MainSettings, PermissionMode } from '../shared/types'
+import { readJson, writeJson } from './fileStore'
 
-/** Settings the main process needs; chat defaults (model, mode) live in the renderer. */
-const DEFAULTS: MainSettings = { notifications: true, agentModel: '' }
+/**
+ * All app settings in one file, userData/settings.json, with a format version. The renderer
+ * used to keep chat defaults in localStorage; it hands them over once (see migrated).
+ */
+
+const DEFAULTS: MainSettings = {
+  version: 1,
+  migrated: false,
+  notifications: true,
+  agentModel: '',
+  defaultModel: 'default',
+  defaultEffort: '',
+  defaultMode: 'acceptEdits',
+  sidebarOpen: true
+}
+
+/** Bypass never becomes the default for new chats: one slip would run every new chat unchecked. */
+const safeMode = (mode: PermissionMode): PermissionMode =>
+  mode === 'bypassPermissions' ? 'acceptEdits' : mode
 
 const file = (): string => join(app.getPath('userData'), 'settings.json')
 
 let cache: MainSettings | null = null
 
 export function getSettings(): MainSettings {
-  if (cache) return cache
-  try {
-    cache = { ...DEFAULTS, ...JSON.parse(readFileSync(file(), 'utf8')) }
-  } catch {
-    cache = { ...DEFAULTS }
+  if (!cache) {
+    const saved = readJson<Partial<MainSettings>>(file()) ?? {}
+    cache = { ...DEFAULTS, ...saved, version: 1 }
+    cache.defaultMode = safeMode(cache.defaultMode)
   }
-  return cache!
+  return cache
 }
 
 export function setSettings(patch: Partial<MainSettings>): MainSettings {
-  cache = { ...getSettings(), ...patch }
-  writeFileSync(file(), JSON.stringify(cache, null, 2))
-  return cache
+  const next = { ...getSettings(), ...patch, version: 1 }
+  next.defaultMode = safeMode(next.defaultMode)
+  cache = next
+  void writeJson(file(), next)
+  return next
 }

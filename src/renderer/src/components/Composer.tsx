@@ -12,6 +12,19 @@ interface Props {
   running: boolean
   disabled: boolean
   disabledReason?: string
+  /** Placeholder when the session stopped; the next message starts it again. */
+  stopped?: boolean
+  /** What was typed in this tab before switching away. */
+  draft: ComposerDraft
+  onDraft: (draft: ComposerDraft) => void
+  /** The chat is open elsewhere and the person chose a copy: fork, and carry this message over. */
+  onCopyInstead: (draft: ComposerDraft) => void
+}
+
+export interface ComposerDraft {
+  text: string
+  images: ImageAttachment[]
+  refs: ChatRef[]
 }
 
 export function Composer({
@@ -20,11 +33,32 @@ export function Composer({
   commands,
   running,
   disabled,
-  disabledReason
+  disabledReason,
+  stopped,
+  draft,
+  onDraft,
+  onCopyInstead
 }: Props): React.JSX.Element {
-  const [text, setText] = useState('')
-  const [images, setImages] = useState<ImageAttachment[]>([])
-  const [refs, setRefs] = useState<ChatRef[]>([])
+  const [text, setText] = useState(draft.text)
+  const [images, setImages] = useState<ImageAttachment[]>(draft.images)
+  const [refs, setRefs] = useState<ChatRef[]>(draft.refs)
+  /** Shown when the chat changed outside TeamDeck a moment ago; holds the message until a choice. */
+  const [elsewhere, setElsewhere] = useState(false)
+  const checkedElsewhere = useRef(false)
+
+  // Keep the tab's draft current, so switching tabs loses nothing.
+  const reportDraft = useRef(onDraft)
+  useEffect(() => {
+    reportDraft.current = onDraft
+  })
+  // Reported a moment after typing stops, and at once when the tab is left, so typing stays fast.
+  const latest = useRef<ComposerDraft>({ text, images, refs })
+  useEffect(() => {
+    latest.current = { text, images, refs }
+    const timer = setTimeout(() => reportDraft.current(latest.current), 300)
+    return () => clearTimeout(timer)
+  }, [text, images, refs])
+  useEffect(() => () => reportDraft.current(latest.current), [])
   /** Open @ picker: where the typed "@" was, to put it back if nothing is picked; -1 when opened by the button. */
   const [picker, setPicker] = useState<{ at: number } | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -129,12 +163,22 @@ export function Composer({
 
   const empty = !text.trim() && images.length === 0 && refs.length === 0
 
-  const send = (): void => {
-    if (disabled || running || empty) return
+  const sendNow = (): void => {
     window.api.send(tabId, text, images, refs).catch((err) => setError(String(err)))
     setText('')
     setImages([])
     setRefs([])
+    setElsewhere(false)
+  }
+
+  const send = (): void => {
+    if (disabled || running || empty) return
+    if (checkedElsewhere.current) return sendNow()
+    checkedElsewhere.current = true
+    window.api
+      .chatOpenElsewhere(tabId)
+      .then((busy) => (busy ? setElsewhere(true) : sendNow()))
+      .catch(() => sendNow())
   }
 
   const focusAt = (pos: number): void => {
@@ -273,6 +317,34 @@ export function Composer({
         </div>
       )}
       {error && <div className="composer-error">{error}</div>}
+      {elsewhere && (
+        <div className="composer-warning">
+          <span>
+            This chat changed outside TeamDeck a moment ago, probably in a terminal. Two places
+            writing to one chat mix up its history.
+          </span>
+          <span className="composer-warning-actions">
+            <button className="btn" onClick={() => setElsewhere(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setElsewhere(false)
+                onCopyInstead({ text, images, refs })
+                setText('')
+                setImages([])
+                setRefs([])
+              }}
+            >
+              Make a copy
+            </button>
+            <button className="btn primary" onClick={sendNow}>
+              Continue here
+            </button>
+          </span>
+        </div>
+      )}
       <div className="composer-row">
         <button
           className={`icon-btn snip ${capturing ? 'active' : ''}`}
@@ -325,7 +397,9 @@ export function Composer({
               ? disabledReason
               : running
                 ? 'Claude is working… Esc to stop'
-                : 'Message Claude  ·  / commands  ·  @ another chat  ·  Ctrl+V image'
+                : stopped
+                  ? 'The session stopped — your next message starts it again'
+                  : 'Message Claude  ·  / commands  ·  @ another chat  ·  Ctrl+V image'
           }
           disabled={disabled}
           onChange={onChange}

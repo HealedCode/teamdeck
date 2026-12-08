@@ -6,6 +6,10 @@ import type { TabState } from '../state'
 import { imageSrc, toolSummary } from '../util'
 import { AgentCard } from './AgentCard'
 import { PlanCard, QuestionCard } from './PermissionCards'
+import { ErrorBoundary } from './ErrorBoundary'
+
+/** Scroll position per tab while it is in the background; null = follow the bottom. */
+const scrollMemory = new Map<string, number | null>()
 
 const md = (text: string): React.JSX.Element => (
   <Markdown
@@ -269,8 +273,12 @@ export function ChatView({
   const stick = useRef(true)
   const [zoom, setZoom] = useState<string | null>(null)
 
-  useEffect(() => {
-    stick.current = true
+  // Back to where this tab was left: the bottom, or the spot the person had scrolled to.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const saved = scrollMemory.get(tab.id)
+    stick.current = saved === undefined || saved === null
+    if (el && typeof saved === 'number') el.scrollTop = saved
   }, [tab.id])
 
   useLayoutEffect(() => {
@@ -293,7 +301,21 @@ export function ChatView({
 
   const onScroll = (): void => {
     const el = scroller.current
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    if (!el) return
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    scrollMemory.set(tab.id, stick.current ? null : el.scrollTop)
+  }
+
+  // After a failed turn (network, proxy, a crashed process): send the last message again (R5).
+  const lastUser = [...tab.items].reverse().find((i) => i.kind === 'user')
+  const last = tab.items[tab.items.length - 1]
+  const failed =
+    tab.status !== 'running' &&
+    !!last &&
+    (last.kind === 'error' || (last.kind === 'result' && !last.ok))
+  const retry = (): void => {
+    if (lastUser?.kind !== 'user') return
+    void window.api.send(tab.id, lastUser.text, lastUser.images, [])
   }
 
   return (
@@ -327,15 +349,24 @@ export function ChatView({
           </div>
         )}
         {tab.items.map((item) => (
-          <Row
-            key={item.id}
-            item={item}
-            onZoom={setZoom}
-            agents={tab.agents}
-            tabId={tab.id}
-            onFork={tab.status === 'running' ? undefined : onFork}
-          />
+          <ErrorBoundary key={item.id} where={`row:${item.kind}`}>
+            <Row
+              item={item}
+              onZoom={setZoom}
+              agents={tab.agents}
+              tabId={tab.id}
+              onFork={tab.status === 'running' ? undefined : onFork}
+            />
+          </ErrorBoundary>
         ))}
+        {failed && lastUser && (
+          <div className="retry">
+            <span>Something went wrong. You can send the last message again.</span>
+            <button className="btn primary" onClick={retry}>
+              Retry the last message
+            </button>
+          </div>
+        )}
         {tab.draft && <div className="msg assistant markdown streaming">{md(tab.draft)}</div>}
         {tab.status === 'running' && !tab.draft && tab.permissions.length === 0 && (
           <div className="thinking">

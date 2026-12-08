@@ -150,7 +150,8 @@ export function ModelMenu({
             </>
           )}
           <div className="model-foot muted small">
-            Changes apply from the next message. New chats start with your last choice.
+            Changes apply to this chat from the next message. Defaults for new chats are in
+            Settings.
           </div>
         </div>
       )}

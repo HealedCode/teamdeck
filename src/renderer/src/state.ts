@@ -1,4 +1,5 @@
 import { mergeItems } from '../../shared/items'
+import type { ComposerDraft } from './components/Composer'
 import type {
   AgentInfo,
   AgentPatch,
@@ -26,6 +27,8 @@ export interface TabState {
   effortChoice: Effort
   /** Subagents of this tab, by the id of the Agent tool call that started them. */
   agents: Record<string, AgentInfo>
+  /** Unsent message in this tab's composer. */
+  composer: ComposerDraft
 }
 
 const MAX_AGENT_STEPS = 300
@@ -70,6 +73,7 @@ export type Action =
   | { type: 'close'; tabId: string }
   | { type: 'activate'; tabId: string }
   | { type: 'rename'; tabId: string; title: string }
+  | { type: 'composer'; tabId: string; draft: ComposerDraft }
   | { type: 'mode'; tabId: string; mode: PermissionMode }
   | { type: 'model'; tabId: string; model: string }
   | { type: 'effort'; tabId: string; effort: Effort }
@@ -115,6 +119,11 @@ export function reducer(state: DeckState, action: Action): DeckState {
           : state.activeTabId
       return { tabs, activeTabId }
     }
+    case 'composer':
+      return {
+        ...state,
+        tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, composer: action.draft } : t))
+      }
     case 'rename':
       return {
         ...state,

@@ -22,16 +22,29 @@ const api: DeckApi = {
   send: (tabId, text, images, refs) => ipcRenderer.invoke('tab:send', tabId, text, images, refs),
   interrupt: (tabId) => ipcRenderer.invoke('tab:interrupt', tabId),
   closeTab: (tabId) => ipcRenderer.invoke('tab:close', tabId),
-  respondPermission: (tabId, requestId, decision, reply) => ipcRenderer.invoke('tab:permission', tabId, requestId, decision, reply),
+  respondPermission: (tabId, requestId, decision, reply) =>
+    ipcRenderer.invoke('tab:permission', tabId, requestId, decision, reply),
   getSettings: () => ipcRenderer.invoke('settings:get'),
+  loadTabs: () => ipcRenderer.invoke('tabs:load'),
+  saveTabs: (tabs) => ipcRenderer.invoke('tabs:save', tabs),
+  logError: (source, message) => ipcRenderer.send('log:error', source, message),
+  openLogs: () => ipcRenderer.invoke('logs:open'),
+  chatOpenElsewhere: (tabId) => ipcRenderer.invoke('tab:open-elsewhere', tabId),
+  onInstallPending: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, pending: boolean): void => listener(pending)
+    ipcRenderer.on('app:install-pending', handler)
+    return () => ipcRenderer.removeListener('app:install-pending', handler)
+  },
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   renameChat: (sessionId, dir, title) => ipcRenderer.invoke('chats:rename', sessionId, dir, title),
   deleteChat: (sessionId, dir) => ipcRenderer.invoke('chats:delete', sessionId, dir),
-  moveChat: (sessionId, fromDir, toDir) => ipcRenderer.invoke('chats:move', sessionId, fromDir, toDir),
+  moveChat: (sessionId, fromDir, toDir) =>
+    ipcRenderer.invoke('chats:move', sessionId, fromDir, toDir),
   pickFolder: () => ipcRenderer.invoke('folder:pick'),
   setMode: (tabId, mode) => ipcRenderer.invoke('tab:mode', tabId, mode),
   stopAgent: (tabId, toolUseId) => ipcRenderer.invoke('tab:stop-agent', tabId, toolUseId),
-  forkChat: (sessionId, dir, upToUuid) => ipcRenderer.invoke('sessions:fork', sessionId, dir, upToUuid),
+  forkChat: (sessionId, dir, upToUuid) =>
+    ipcRenderer.invoke('sessions:fork', sessionId, dir, upToUuid),
   onActivateTab: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, tabId: string): void => listener(tabId)
     ipcRenderer.on('tab:activate', handler)
@@ -48,7 +61,8 @@ const api: DeckApi = {
   },
   captureScreenshot: () => ipcRenderer.invoke('screenshot:capture'),
   onTabEvent: (listener) => {
-    const handler = (_e: Electron.IpcRendererEvent, tabId: string, event: TabEvent): void => listener(tabId, event)
+    const handler = (_e: Electron.IpcRendererEvent, tabId: string, event: TabEvent): void =>
+      listener(tabId, event)
     ipcRenderer.on('tab:event', handler)
     return () => ipcRenderer.removeListener('tab:event', handler)
   },

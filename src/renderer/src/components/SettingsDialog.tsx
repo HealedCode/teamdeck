@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { Catalog, Effort, MainSettings, PermissionMode } from '../../../shared/types'
 
 interface Props {
   catalog: Catalog | null
   modes: { value: PermissionMode; label: string; hint: string }[]
-  /** localStorage keys of the defaults for new chats. */
-  keys: { model: string; effort: string; mode: string }
+  settings: MainSettings | null
+  onChange: (patch: Partial<MainSettings>) => void
   onClose: () => void
 }
 
@@ -25,17 +25,15 @@ const AGENT_MODELS = [
   { value: 'opus', label: 'Opus' }
 ]
 
-/** Defaults for new chats, agents and notifications. */
-export function SettingsDialog({ catalog, modes, keys, onClose }: Props): React.JSX.Element {
-  const [model, setModel] = useState(() => localStorage.getItem(keys.model) || 'default')
-  const [effort, setEffort] = useState(() => (localStorage.getItem(keys.effort) as Effort) || '')
-  const [mode, setMode] = useState(
-    () => (localStorage.getItem(keys.mode) as PermissionMode) || 'acceptEdits'
-  )
-  const [main, setMain] = useState<MainSettings | null>(null)
-
+/** Defaults for new chats, agents, notifications and the log. */
+export function SettingsDialog({
+  catalog,
+  modes,
+  settings,
+  onChange,
+  onClose
+}: Props): React.JSX.Element {
   useEffect(() => {
-    void window.api.getSettings().then(setMain)
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
     }
@@ -43,9 +41,7 @@ export function SettingsDialog({ catalog, modes, keys, onClose }: Props): React.
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const saveMain = (patch: Partial<MainSettings>): void => {
-    void window.api.setSettings(patch).then(setMain)
-  }
+  const model = settings?.defaultModel ?? 'default'
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -62,10 +58,8 @@ export function SettingsDialog({ catalog, modes, keys, onClose }: Props): React.
           <span>Model</span>
           <select
             value={model}
-            onChange={(e) => {
-              setModel(e.target.value)
-              localStorage.setItem(keys.model, e.target.value)
-            }}
+            disabled={!settings}
+            onChange={(e) => onChange({ defaultModel: e.target.value })}
           >
             {(
               catalog?.models ?? [{ value: 'default', displayName: 'Default', description: '' }]
@@ -83,11 +77,9 @@ export function SettingsDialog({ catalog, modes, keys, onClose }: Props): React.
         <label className="setting">
           <span>Effort</span>
           <select
-            value={effort}
-            onChange={(e) => {
-              setEffort(e.target.value as Effort)
-              localStorage.setItem(keys.effort, e.target.value)
-            }}
+            value={settings?.defaultEffort ?? ''}
+            disabled={!settings}
+            onChange={(e) => onChange({ defaultEffort: e.target.value as Effort })}
           >
             {EFFORTS.map((e) => (
               <option key={e.value || 'default'} value={e.value}>
@@ -99,27 +91,32 @@ export function SettingsDialog({ catalog, modes, keys, onClose }: Props): React.
         <label className="setting">
           <span>Permissions</span>
           <select
-            value={mode}
-            onChange={(e) => {
-              setMode(e.target.value as PermissionMode)
-              localStorage.setItem(keys.mode, e.target.value)
-            }}
+            value={settings?.defaultMode ?? 'acceptEdits'}
+            disabled={!settings}
+            onChange={(e) => onChange({ defaultMode: e.target.value as PermissionMode })}
           >
-            {modes.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}: {m.hint}
-              </option>
-            ))}
+            {/* Bypass is chosen per chat only, never for every new chat. */}
+            {modes
+              .filter((m) => m.value !== 'bypassPermissions')
+              .map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}: {m.hint}
+                </option>
+              ))}
           </select>
         </label>
+        <div className="setting-hint">
+          The menus in a chat change only that chat. Bypass can be turned on per chat, never for all
+          new chats.
+        </div>
 
         <div className="dialog-section">Agents</div>
         <label className="setting">
           <span>Model for agents</span>
           <select
-            value={main?.agentModel ?? ''}
-            disabled={!main}
-            onChange={(e) => saveMain({ agentModel: e.target.value })}
+            value={settings?.agentModel ?? ''}
+            disabled={!settings}
+            onChange={(e) => onChange({ agentModel: e.target.value })}
           >
             {AGENT_MODELS.map((m) => (
               <option key={m.value || 'same'} value={m.value}>
@@ -140,11 +137,19 @@ export function SettingsDialog({ catalog, modes, keys, onClose }: Props): React.
           </span>
           <input
             type="checkbox"
-            checked={main?.notifications ?? true}
-            disabled={!main}
-            onChange={(e) => saveMain({ notifications: e.target.checked })}
+            checked={settings?.notifications ?? true}
+            disabled={!settings}
+            onChange={(e) => onChange({ notifications: e.target.checked })}
           />
         </label>
+
+        <div className="dialog-section">Troubleshooting</div>
+        <div className="setting">
+          <span>Errors are written to a log file, without chat text.</span>
+          <button className="btn" onClick={() => void window.api.openLogs()}>
+            Open logs
+          </button>
+        </div>
       </div>
     </div>
   )

@@ -6,7 +6,14 @@ import type { ChatItem, ImageAttachment } from './types'
 export function toolSummary(name: string, input: any): string {
   if (!input || typeof input !== 'object') return ''
   const pick =
-    input.command ?? input.file_path ?? input.notebook_path ?? input.pattern ?? input.url ?? input.query ?? input.description ?? input.prompt
+    input.command ??
+    input.file_path ??
+    input.notebook_path ??
+    input.pattern ??
+    input.url ??
+    input.query ??
+    input.description ??
+    input.prompt
   if (typeof pick === 'string') return pick.split('\n')[0].slice(0, 160)
   const first = Object.values(input).find((v) => typeof v === 'string') as string | undefined
   return first ? first.split('\n')[0].slice(0, 160) : name
@@ -40,13 +47,20 @@ function slashCommand(text: string): ChatItem | null {
   const out = /^<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>/.exec(t)
   if (out) {
     const body = stripAnsi(out[2]).trim()
-    return body ? { kind: 'notice', id: uid(), text: body, tone: out[1] === 'stderr' ? 'warning' : 'command' } : null
+    return body
+      ? { kind: 'notice', id: uid(), text: body, tone: out[1] === 'stderr' ? 'warning' : 'command' }
+      : null
   }
   const name = /<command-name>([\s\S]*?)<\/command-name>/.exec(t)
   if (name) {
     const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(t)?.[1]?.trim()
     const cmd = name[1].trim()
-    return { kind: 'user', id: uid(), text: `${cmd.startsWith('/') ? cmd : `/${cmd}`}${args ? ` ${args}` : ''}`, images: [] }
+    return {
+      kind: 'user',
+      id: uid(),
+      text: `${cmd.startsWith('/') ? cmd : `/${cmd}`}${args ? ` ${args}` : ''}`,
+      images: []
+    }
   }
   return null
 }
@@ -58,7 +72,10 @@ export const CHAT_REF_TAG = 'teamdeck-chat'
 function chatRefTitle(text: string): string | null {
   if (!text.startsWith(`<${CHAT_REF_TAG} `)) return null
   const m = /title="([^"]*)"/.exec(text)
-  return (m ? m[1] : 'chat').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+  return (m ? m[1] : 'chat')
+    .replace(/&lt;/g, '<')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
 }
 
 /** Text Claude Code injects into user turns that the person did not type. */
@@ -78,13 +95,24 @@ export function isInjected(text: string): boolean {
  * Turn one API message (role + content) into chat rows. A tool_result becomes a
  * `tool` row carrying only the result; mergeItems folds it into its tool_use row.
  */
-export function contentToItems(role: 'user' | 'assistant', content: any, uuid?: string): ChatItem[] {
-  const blocks: any[] = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []
+export function contentToItems(
+  role: 'user' | 'assistant',
+  content: any,
+  uuid?: string
+): ChatItem[] {
+  const blocks: any[] =
+    typeof content === 'string'
+      ? [{ type: 'text', text: content }]
+      : Array.isArray(content)
+        ? content
+        : []
   const out: ChatItem[] = []
   if (role === 'assistant') {
     for (const b of blocks) {
-      if (b.type === 'text' && b.text?.trim()) out.push({ kind: 'text', id: uid(), text: b.text, uuid })
-      else if (b.type === 'tool_use') out.push({ kind: 'tool', id: b.id, name: b.name, input: b.input })
+      if (b.type === 'text' && b.text?.trim())
+        out.push({ kind: 'text', id: uid(), text: b.text, uuid })
+      else if (b.type === 'tool_use')
+        out.push({ kind: 'tool', id: b.id, name: b.name, input: b.input })
     }
     return out
   }
@@ -99,14 +127,22 @@ export function contentToItems(role: 'user' | 'assistant', content: any, uuid?: 
     } else if (refTitle !== null) {
       refs.push(refTitle)
     } else if (b.type === 'tool_result') {
-      out.push({ kind: 'tool', id: b.tool_use_id, name: '', input: undefined, result: resultText(b.content), isError: !!b.is_error })
+      out.push({
+        kind: 'tool',
+        id: b.tool_use_id,
+        name: '',
+        input: undefined,
+        result: resultText(b.content),
+        isError: !!b.is_error
+      })
     } else if (b.type === 'text' && b.text && !isInjected(b.text)) {
       texts.push(b.text)
     } else if (b.type === 'image' && b.source?.type === 'base64') {
       images.push({ mediaType: b.source.media_type, data: b.source.data })
     }
   }
-  if (texts.length || images.length || refs.length) out.unshift({ kind: 'user', id: uid(), text: texts.join('\n'), images, refs })
+  if (texts.length || images.length || refs.length)
+    out.unshift({ kind: 'user', id: uid(), text: texts.join('\n'), images, refs })
   return out
 }
 

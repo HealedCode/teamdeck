@@ -16,7 +16,7 @@ const projectsRoot = (): string =>
 /** Claude Code's folder key for a project path: every character that is not a letter or digit becomes "-". */
 const folderKey = (path: string): string => resolve(path).replace(/[^a-zA-Z0-9]/g, '-')
 
-async function findChatFile(sessionId: string): Promise<string | null> {
+export async function findChatFile(sessionId: string): Promise<string | null> {
   const root = projectsRoot()
   for (const dir of await readdir(root).catch(() => [] as string[])) {
     const file = join(root, dir, `${sessionId}.jsonl`)
