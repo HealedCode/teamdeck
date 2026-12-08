@@ -30,6 +30,7 @@ import {
 } from './chatStore'
 import { markFork, setArchived, setPinned } from './chatMeta'
 import { forgetPaths } from './chatStats'
+import { projectSetup } from './projectSetup'
 import { invalidateSessions, onSessionsChanged, watchSessions } from './sessionIndex'
 import { captureMainLogs, log, logDir } from './log'
 import { readJson, writeJson } from './fileStore'
@@ -317,6 +318,17 @@ function registerIpc(): void {
     sessions.setEffort(tabId, effort)
   )
   ipcMain.handle('catalog:get', () => getCatalog())
+  ipcMain.handle('project:setup', (_e, dir: string, refresh?: boolean) =>
+    projectSetup(dir, refresh)
+  )
+  // Text files open in their app; scripts and the rest are only shown, never run.
+  ipcMain.handle('file:open', async (_e, path: string) => {
+    if (/\.(md|json|txt|ya?ml|toml)$/i.test(path)) {
+      const err = await shell.openPath(path)
+      if (!err) return
+    }
+    shell.showItemInFolder(path)
+  })
   ipcMain.handle('mcp:status', (_e, tabId: string) => sessions.mcpStatus(tabId))
   ipcMain.handle('mcp:toggle', (_e, tabId: string, name: string, enabled: boolean) =>
     sessions.mcpToggle(tabId, name, enabled)

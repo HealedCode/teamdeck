@@ -29,6 +29,8 @@ interface Props {
   onCopyInstead: (draft: ComposerDraft) => void
   /** Opens the Plugins & MCP panel of this chat. */
   onOpenMcp: () => void
+  /** Opens the Project setup check of this chat's project. */
+  onOpenSetup: () => void
 }
 
 export interface ComposerDraft {
@@ -48,7 +50,8 @@ export function Composer({
   draft,
   onDraft,
   onCopyInstead,
-  onOpenMcp
+  onOpenMcp,
+  onOpenSetup
 }: Props): React.JSX.Element {
   const [text, setText] = useState(draft.text)
   const [images, setImages] = useState<ImageAttachment[]>(draft.images)
@@ -375,6 +378,7 @@ export function Composer({
             focusAt(1)
           }}
           onMcp={onOpenMcp}
+          onSetup={onOpenSetup}
         />
         <input
           ref={fileInput}

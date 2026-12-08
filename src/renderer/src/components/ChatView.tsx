@@ -59,6 +59,28 @@ interface RowProps {
 }
 
 /** One row. Memoized: while Claude streams, only the draft below re-renders, not the whole chat. */
+
+/** A warning from Claude Code: a calm card, long ones folded to a few lines. */
+function WarningNote({ text }: { text: string }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const long = text.length > 280
+  return (
+    <div className="chat-note warning">
+      <span className="chat-note-icon" aria-hidden="true">
+        !
+      </span>
+      <div className="chat-note-body">
+        <div className={long && !open ? 'chat-note-text folded' : 'chat-note-text'}>{text}</div>
+        {long && (
+          <button className="chat-note-more" onClick={() => setOpen(!open)}>
+            {open ? 'Show less' : 'Show all'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const Row = memo(function Row({
   item,
   agent,
@@ -150,6 +172,8 @@ const Row = memo(function Row({
           <div className="cmd-output-label">{item.title ?? 'Command output'}</div>
           <pre>{item.text}</pre>
         </div>
+      ) : item.tone === 'warning' ? (
+        <WarningNote text={item.text} />
       ) : (
         <div className={`chat-note ${item.tone}`}>{item.text}</div>
       )

@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChatIcon, PaperclipIcon, PlugIcon, PlusIcon, ScreenshotIcon, SlashIcon } from './Icons'
+import {
+  CheckListIcon,
+  ChatIcon,
+  PaperclipIcon,
+  PlugIcon,
+  PlusIcon,
+  ScreenshotIcon,
+  SlashIcon
+} from './Icons'
 
 interface Props {
   disabled: boolean
@@ -9,6 +17,7 @@ interface Props {
   onChat: () => void
   onCommands: () => void
   onMcp: () => void
+  onSetup: () => void
 }
 
 /** The composer's "+" menu: everything that can go into a message, and the chat's tools. */
@@ -74,6 +83,7 @@ export function PlusMenu(p: Props): React.JSX.Element {
           {item(<SlashIcon size={16} />, 'Commands', '/', p.onCommands)}
           <div className="plus-sep" />
           {item(<PlugIcon size={16} />, 'Plugins & MCP', '', p.onMcp)}
+          {item(<CheckListIcon size={16} />, 'Project setup', '', p.onSetup)}
         </div>
       )}
     </div>

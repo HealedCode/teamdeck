@@ -166,3 +166,9 @@ export const PlugIcon = (p: IconProps): React.JSX.Element => (
     <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v4" />
   </Svg>
 )
+
+export const CheckListIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9" />
+  </Svg>
+)

@@ -145,6 +145,40 @@ export interface PermissionReply {
   message?: string
 }
 
+/** One line of the Project setup check. */
+export interface SetupItem {
+  name: string
+  detail?: string
+  /** File behind it, to open or show. */
+  path?: string
+  /** project, yours, local, plugin, memory… */
+  source?: string
+  tokens?: number
+  /** ok: loaded; warn/error: needs a look; off: present but not in use. */
+  state: 'ok' | 'warn' | 'error' | 'off'
+  note?: string
+}
+
+export interface SetupSection {
+  id: string
+  title: string
+  summary: string
+  items: SetupItem[]
+}
+
+/** What Claude Code loads in a project, checked against the files on disk. */
+export interface ProjectSetup {
+  dir: string
+  checkedAt: number
+  version?: string
+  /** Claude Code could not be asked; only the files on disk were checked. */
+  error?: string
+  issues: SetupItem[]
+  sections: SetupSection[]
+  /** What fills the context before the first message. */
+  context: { id: string; label: string; tokens: number }[]
+}
+
 /** One MCP server as a tab's Claude Code sees it. */
 export interface McpServer {
   name: string
@@ -368,6 +402,10 @@ export interface DeckApi {
   mcpStatus(tabId: string): Promise<McpServer[] | null>
   mcpToggle(tabId: string, name: string, enabled: boolean): Promise<void>
   mcpReconnect(tabId: string, name: string): Promise<void>
+  /** Checks what Claude Code loads in a project; cached until refresh. */
+  projectSetup(dir: string, refresh?: boolean): Promise<ProjectSetup>
+  /** Opens a text file (Markdown, JSON…) in its app; anything else is shown in its folder. */
+  openFile(path: string): Promise<void>
   onCatalog(listener: (catalog: Catalog) => void): () => void
   /** Opens the Windows snipping overlay and resolves with the captured image, or null. */
   captureScreenshot(): Promise<ImageAttachment | null>

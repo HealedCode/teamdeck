@@ -83,6 +83,8 @@ const api: DeckApi = {
   mcpStatus: (tabId) => ipcRenderer.invoke('mcp:status', tabId),
   mcpToggle: (tabId, name, enabled) => ipcRenderer.invoke('mcp:toggle', tabId, name, enabled),
   mcpReconnect: (tabId, name) => ipcRenderer.invoke('mcp:reconnect', tabId, name),
+  projectSetup: (dir, refresh) => ipcRenderer.invoke('project:setup', dir, refresh),
+  openFile: (path) => ipcRenderer.invoke('file:open', path),
   onCatalog: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, catalog: Catalog): void => listener(catalog)
     ipcRenderer.on('catalog', handler)

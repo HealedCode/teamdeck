@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatHit, ChatListing, ProjectInfo, SessionSummary } from '../../../shared/types'
 import { SessionRow, type RowChange } from './SessionRow'
+import { CheckListIcon } from './Icons'
 import { confirmAsk } from '../dialogs'
 
 interface Props {
@@ -17,6 +18,8 @@ interface Props {
   onRenamed: (sessionId: string, title: string) => void
   onOpenSettings: () => void
   onOpenStorage: () => void
+  /** Opens the Project setup check of a project. */
+  onProjectSetup: (p: ProjectInfo) => void
   view: 'projects' | 'recent'
   onView: (view: 'projects' | 'recent') => void
 }
@@ -216,6 +219,13 @@ export function Sidebar(props: Props): React.JSX.Element {
             <span className="chevron">{isOpen ? '▾' : '▸'}</span>
             <span className="project-title-text">{p.name}</span>
             {p.chats > 0 && <span className="project-count">{p.chats}</span>}
+          </button>
+          <button
+            className="icon-btn row-action"
+            title="Project setup: what Claude Code loads here"
+            onClick={() => props.onProjectSetup(p)}
+          >
+            <CheckListIcon size={14} />
           </button>
           <button
             className="icon-btn row-action"

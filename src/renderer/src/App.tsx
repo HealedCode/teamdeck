@@ -23,6 +23,7 @@ import { AgentIcon } from './components/Icons'
 import { Select } from './components/Select'
 import { DialogHost } from './components/Dialog'
 import { McpDialog } from './components/McpDialog'
+import { ProjectSetupDialog } from './components/ProjectSetupDialog'
 import { ask, confirmAsk } from './dialogs'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
@@ -106,6 +107,7 @@ function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [storageOpen, setStorageOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
+  const [setupFor, setSetupFor] = useState<{ dir: string; name: string } | null>(null)
   /** A line about something done on its own, e.g. auto-archive. */
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => window.api.onNotice(setNotice), [])
@@ -531,6 +533,7 @@ function App(): React.JSX.Element {
           }
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenStorage={() => setStorageOpen(true)}
+          onProjectSetup={(p) => setSetupFor({ dir: p.path, name: p.name })}
           view={settings?.sidebarView ?? 'projects'}
           onView={(sidebarView) => saveSettings({ sidebarView })}
         />
@@ -771,6 +774,12 @@ function App(): React.JSX.Element {
                   draft={active.composer}
                   onDraft={(draft) => dispatch({ type: 'composer', tabId: active.id, draft })}
                   onOpenMcp={() => setMcpOpen(true)}
+                  onOpenSetup={() =>
+                    setSetupFor({
+                      dir: active.cwd,
+                      name: active.cwd.split(/[\\/]/).pop() || active.cwd
+                    })
+                  }
                   onCopyInstead={(draft) =>
                     void forkChat(active).then(
                       (tabId) => tabId && dispatch({ type: 'composer', tabId, draft })
@@ -819,6 +828,14 @@ function App(): React.JSX.Element {
         />
       )}
       {mcpOpen && active && <McpDialog tabId={active.id} onClose={() => setMcpOpen(false)} />}
+      {setupFor && (
+        <ProjectSetupDialog
+          key={setupFor.dir}
+          dir={setupFor.dir}
+          name={setupFor.name}
+          onClose={() => setSetupFor(null)}
+        />
+      )}
       <DialogHost />
       <QuotaPanel
         status={proxy}
