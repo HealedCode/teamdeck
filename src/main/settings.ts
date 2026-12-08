@@ -28,7 +28,12 @@ const DEFAULTS: MainSettings = {
   agentLimit: 0,
   idleSleepMinutes: 30,
   chatTools: 'on',
-  updateChannel: 'stable'
+  updateChannel: 'stable',
+  connection: 'teamclaude',
+  proxyUrl: '',
+  onboarded: false,
+  seenVersion: '',
+  projectsRoot: ''
 }
 
 /** Bypass never becomes the default for new chats: one slip would run every new chat unchecked. */
@@ -43,6 +48,8 @@ export function getSettings(): MainSettings {
   if (!cache) {
     const saved = readJson<Partial<MainSettings>>(file()) ?? {}
     cache = { ...DEFAULTS, ...saved, version: 1 }
+    // Someone who already used the app does not need the first-run guide (O2).
+    if (Object.keys(saved).length && saved.onboarded === undefined) cache.onboarded = true
     cache.defaultMode = safeMode(cache.defaultMode)
   }
   return cache

@@ -6,6 +6,8 @@ interface Props {
   proxy: ProxyStatus | null
   onOpenChat: (chat: ChatListing) => void
   onNewChat: (project: ProjectInfo) => void
+  /** Connected through the teamclaude pool: show its state. */
+  viaPool: boolean
 }
 
 const STEPS = [
@@ -34,7 +36,7 @@ const KEYS: [string, string][] = [
 ]
 
 /** Start screen: what TeamDeck is, how to begin, and the chats you were last in. */
-export function Welcome({ proxy, onOpenChat, onNewChat }: Props): React.JSX.Element {
+export function Welcome({ proxy, onOpenChat, onNewChat, viaPool }: Props): React.JSX.Element {
   const [recent, setRecent] = useState<ChatListing[] | null>(null)
   const [projects, setProjects] = useState<ProjectInfo[]>([])
 
@@ -65,14 +67,16 @@ export function Welcome({ proxy, onOpenChat, onNewChat }: Props): React.JSX.Elem
           Claude Code in a window: every chat from this computer in one place, running on your
           subscription pool.
         </p>
-        <span className={`welcome-pool ${proxy?.online ? 'ok' : 'bad'}`}>
-          <span className={`dot ${proxy?.online ? 'ok' : 'bad'}`} />
-          {proxy === null
-            ? 'Checking the pool…'
-            : proxy.online
-              ? `Pool online · ${accounts} ${accounts === 1 ? 'account' : 'accounts'}`
-              : 'Pool offline — start it with: teamclaude server'}
-        </span>
+        {viaPool && (
+          <span className={`welcome-pool ${proxy?.online ? 'ok' : 'bad'}`}>
+            <span className={`dot ${proxy?.online ? 'ok' : 'bad'}`} />
+            {proxy === null
+              ? 'Checking the pool…'
+              : proxy.online
+                ? `Pool online · ${accounts} ${accounts === 1 ? 'account' : 'accounts'}`
+                : 'Pool offline — start it with: teamclaude server'}
+          </span>
+        )}
       </div>
 
       {projects.length > 0 && (

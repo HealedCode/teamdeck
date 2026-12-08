@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { getSettings } from './settings'
 import { existsSync } from 'fs'
 import { readdir, readFile, rename } from 'fs/promises'
 import { writeJson } from './fileStore'
@@ -87,7 +88,7 @@ export async function listProjects(): Promise<ProjectInfo[]> {
     if (s.cwd) add(s.cwd, s.lastModified, false, away.has(s.sessionId) ? 0 : 1)
   for (const a of store.added) add(a.path, a.at, true, 0)
 
-  const root = process.env.TEAMDECK_ROOT
+  const root = getSettings().projectsRoot || process.env.TEAMDECK_ROOT
   if (root) {
     const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
     for (const e of entries)

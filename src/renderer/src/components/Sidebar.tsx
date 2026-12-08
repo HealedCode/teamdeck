@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatHit, ChatListing, ProjectInfo, SessionSummary } from '../../../shared/types'
 import { SessionRow, type RowChange } from './SessionRow'
-import { CheckListIcon, MemoryIcon } from './Icons'
+import { CheckListIcon, FolderPlusIcon, MemoryIcon } from './Icons'
 import { confirmAsk } from '../dialogs'
 
 interface Props {
@@ -460,7 +460,8 @@ export function Sidebar(props: Props): React.JSX.Element {
       )}
       {!!projects?.length && (
         <div className="sidebar-foot">
-          <button className="btn ghost wide" onClick={openFolder}>
+          <button className="sidebar-foot-btn" onClick={openFolder}>
+            <FolderPlusIcon size={16} />
             Open folder…
           </button>
         </div>

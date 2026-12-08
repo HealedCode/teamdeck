@@ -1,8 +1,11 @@
 import type { AccountView, ProxyStatus } from '../shared/types'
+import { getSettings } from './settings'
 
-// teamclaude listens on loopback; loopback callers need no key and get operator rights.
-export const PROXY_URL = 'http://127.0.0.1:3456'
-export const DASHBOARD_URL = `${PROXY_URL}/teamclaude/dashboard`
+// teamclaude listens on loopback by default; loopback callers need no key and get operator
+// rights. The address can be changed in Settings (O3).
+export const proxyUrl = (): string =>
+  (getSettings().proxyUrl || 'http://127.0.0.1:3456').replace(/\/+$/, '')
+export const dashboardUrl = (): string => `${proxyUrl()}/teamclaude/dashboard`
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function toAccount(a: any, current: string | null): AccountView {
@@ -22,7 +25,9 @@ function toAccount(a: any, current: string | null): AccountView {
 
 export async function getProxyStatus(): Promise<ProxyStatus> {
   try {
-    const res = await fetch(`${PROXY_URL}/teamclaude/status`, { signal: AbortSignal.timeout(2500) })
+    const res = await fetch(`${proxyUrl()}/teamclaude/status`, {
+      signal: AbortSignal.timeout(2500)
+    })
     if (!res.ok) return { online: false, error: `teamclaude answered HTTP ${res.status}` }
     const s: any = await res.json()
     const current: string | null = s.currentAccount ?? null
@@ -62,6 +67,6 @@ export function proxiedEnv(): Record<string, string> {
   ]) {
     delete env[k]
   }
-  env.ANTHROPIC_BASE_URL = PROXY_URL
+  env.ANTHROPIC_BASE_URL = proxyUrl()
   return env
 }

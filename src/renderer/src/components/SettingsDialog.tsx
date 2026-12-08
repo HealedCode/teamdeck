@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { ConnectionSettings } from './ConnectionSettings'
 import { Select, Toggle } from './Select'
 import type { Catalog, Effort, MainSettings, PermissionMode } from '../../../shared/types'
 
@@ -43,6 +44,7 @@ export function SettingsDialog({
   }, [onClose])
 
   const model = settings?.defaultModel ?? 'default'
+  const [copied, setCopied] = useState(false)
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -53,6 +55,9 @@ export function SettingsDialog({
             ×
           </button>
         </div>
+
+        <div className="dialog-section">Connection</div>
+        <ConnectionSettings settings={settings} onChange={onChange} />
 
         <div className="dialog-section">New chats start with</div>
         <div className="setting">
@@ -201,6 +206,30 @@ export function SettingsDialog({
           brings it back where it was.
         </div>
 
+        <div className="dialog-section">Projects</div>
+        <div className="setting">
+          <span>
+            Folder with all your projects
+            {settings?.projectsRoot && <span className="setting-sub">{settings.projectsRoot}</span>}
+          </span>
+          <span className="setting-row">
+            <button
+              className="btn"
+              onClick={() =>
+                void window.api.pickFolder().then((p) => p && onChange({ projectsRoot: p }))
+              }
+            >
+              Choose…
+            </button>
+            {settings?.projectsRoot && (
+              <button className="btn" onClick={() => onChange({ projectsRoot: '' })}>
+                Clear
+              </button>
+            )}
+          </span>
+        </div>
+        <div className="setting-hint">Every subfolder shows up in the sidebar as a project.</div>
+
         <div className="dialog-section">Look</div>
         <div className="setting">
           <span>Theme</span>
@@ -251,9 +280,24 @@ export function SettingsDialog({
         <div className="dialog-section">Troubleshooting</div>
         <div className="setting">
           <span>Errors are written to a log file, without chat text.</span>
-          <button className="btn" onClick={() => void window.api.openLogs()}>
-            Open logs
-          </button>
+          <span className="setting-row">
+            <button className="btn" onClick={() => void window.api.openLogs()}>
+              Open logs
+            </button>
+            <button
+              className="btn"
+              title="Version, system, connection and the last log lines, without chat text"
+              onClick={() =>
+                void window.api.diagnostics().then((text) => {
+                  window.api.copyText(text)
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 1500)
+                })
+              }
+            >
+              {copied ? 'Copied' : 'Copy report'}
+            </button>
+          </span>
         </div>
       </div>
     </div>

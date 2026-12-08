@@ -179,3 +179,10 @@ export const MemoryIcon = (p: IconProps): React.JSX.Element => (
     <path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 10.5h4" />
   </Svg>
 )
+
+export const FolderPlusIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <path d="M12 11v5M9.5 13.5h5" />
+  </Svg>
+)

@@ -258,6 +258,23 @@ export interface MainSettings {
   chatTools: 'on' | 'ask' | 'off'
   /** stable: tested releases only; beta: also the weekly Claude Code updates (O4). */
   updateChannel: 'stable' | 'beta'
+  /** How Claude Code reaches Claude (O1). */
+  connection: 'teamclaude' | 'login' | 'apikey'
+  /** teamclaude address; empty = http://127.0.0.1:3456 (O3). */
+  proxyUrl: string
+  /** The first-run guide was finished or skipped (O2). */
+  onboarded: boolean
+  /** The version whose "What's new" was last shown (O9). */
+  seenVersion: string
+  /** Every subfolder of this folder is listed as a project; empty = none (O3). */
+  projectsRoot: string
+}
+
+/** Whether chats can start with the chosen connection, and what to run if not. */
+export interface ConnectionCheck {
+  ok: boolean
+  text: string
+  command?: string
 }
 
 /** An open tab, kept so it comes back after a restart. Only tabs with a session are kept. */
@@ -354,6 +371,14 @@ export interface DeckApi {
   onUpdate(listener: (state: UpdateState) => void): () => void
   installUpdate(): Promise<void>
   proxyStatus(): Promise<ProxyStatus>
+  checkConnection(): Promise<ConnectionCheck>
+  /** Version, system, connection and the log's tail, without chat text, for asking for help (O5). */
+  diagnostics(): Promise<string>
+  /** Release notes to show once after an update (O9). */
+  onWhatsNew(listener: (info: { version: string; notes: string }) => void): () => void
+  hasApiKey(): Promise<boolean>
+  /** Saves the API key encrypted on this computer; an empty key removes it. */
+  setApiKey(key: string): Promise<void>
   openDashboard(): Promise<void>
   listProjects(): Promise<ProjectInfo[]>
   /** Shows a folder picker and adds the folder to the list; resolves with its path, or null. */

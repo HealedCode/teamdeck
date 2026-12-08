@@ -5,7 +5,7 @@ import { homedir } from 'os'
 import { basename, dirname, extname, join, resolve } from 'path'
 import type { ProjectSetup, SetupItem, SetupSection } from '../shared/types'
 import { log } from './log'
-import { proxiedEnv } from './proxy'
+import { connectionEnv } from './connection'
 import { claudeExecutable } from './sessions'
 
 /**
@@ -39,7 +39,7 @@ async function probe(dir: string): Promise<Probe> {
     prompt: idle(stop),
     options: {
       cwd: dir,
-      env: proxiedEnv(),
+      env: connectionEnv(),
       pathToClaudeCodeExecutable: claudeExecutable(),
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code' }

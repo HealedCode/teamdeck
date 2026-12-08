@@ -10,6 +10,18 @@ const api: DeckApi = {
     return () => ipcRenderer.removeListener('app:update', handler)
   },
   proxyStatus: () => ipcRenderer.invoke('proxy:status'),
+  checkConnection: () => ipcRenderer.invoke('connection:check'),
+  diagnostics: () => ipcRenderer.invoke('app:diagnostics'),
+  onWhatsNew: (listener) => {
+    const handler = (
+      _e: Electron.IpcRendererEvent,
+      info: { version: string; notes: string }
+    ): void => listener(info)
+    ipcRenderer.on('app:whats-new', handler)
+    return () => ipcRenderer.removeListener('app:whats-new', handler)
+  },
+  hasApiKey: () => ipcRenderer.invoke('connection:has-key'),
+  setApiKey: (key) => ipcRenderer.invoke('connection:set-key', key),
   openDashboard: () => ipcRenderer.invoke('proxy:dashboard'),
   listProjects: () => ipcRenderer.invoke('projects:list'),
   openProject: () => ipcRenderer.invoke('projects:open'),

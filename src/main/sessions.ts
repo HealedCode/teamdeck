@@ -32,7 +32,7 @@ import type {
 } from '../shared/types'
 import { app } from 'electron'
 import { createRequire } from 'module'
-import { proxiedEnv } from './proxy'
+import { connectionEnv } from './connection'
 import { CHAT_TOOL_NAMES, attachedChatBlock, chatToolsServer } from './chats'
 import { refreshCatalog } from './catalog'
 import { getSettings } from './settings'
@@ -130,7 +130,7 @@ class Tab {
         // After a restart this is the session the tab already runs, not only the one it opened with.
         resume: this.sessionId ?? undefined,
         env: {
-          ...proxiedEnv(),
+          ...connectionEnv(),
           ...(getSettings().agentModel
             ? { CLAUDE_CODE_SUBAGENT_MODEL: getSettings().agentModel }
             : {})

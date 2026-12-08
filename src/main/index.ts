@@ -43,10 +43,11 @@ import {
   saveNote
 } from './memory'
 import { invalidateSessions, onSessionsChanged, watchSessions } from './sessionIndex'
-import { captureMainLogs, log, logDir } from './log'
+import { captureMainLogs, log, logDir, tailLog } from './log'
 import { readJson, writeJson } from './fileStore'
 import { addProject, listProjects, removeProject } from './projects'
-import { DASHBOARD_URL, getProxyStatus, proxiedEnv } from './proxy'
+import { dashboardUrl, getProxyStatus } from './proxy'
+import { checkConnection, connectionEnv, hasApiKey, setApiKey } from './connection'
 import { SessionManager, claudeExecutable, fork, history } from './sessions'
 import { getCatalog, onCatalog, probeCatalog } from './catalog'
 import { checkOnFocus, installUpdate, startUpdater } from './updater'
@@ -88,6 +89,32 @@ function ask(kind: 'quit' | 'install'): void {
   if (!mainWindow || asking.has(kind)) return
   asking.add(kind)
   mainWindow.webContents.send('app:ask', { kind, count: working.size })
+}
+
+/**
+ * O9: after an update, the release notes of the new version, once. A first install only
+ * remembers the version.
+ */
+async function showWhatsNew(): Promise<void> {
+  const version = app.getVersion()
+  const seen = getSettings().seenVersion
+  if (seen === version || !app.isPackaged) return
+  setSettings({ seenVersion: version })
+  if (!seen) return
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/HealedCode/teamdeck/releases/tags/v${version}`,
+      {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TeamDeck' },
+        signal: AbortSignal.timeout(8000)
+      }
+    )
+    if (!res.ok) return
+    const notes = String(((await res.json()) as { body?: string }).body ?? '').trim()
+    if (notes) mainWindow?.webContents.send('app:whats-new', { version, notes })
+  } catch {
+    // No network: nothing to show.
+  }
 }
 
 /** The window's answer to a question asked with "app:ask". */
@@ -171,6 +198,7 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.webContents.once('did-finish-load', () => void showWhatsNew())
   // Zoom (U7): Ctrl +, Ctrl −, Ctrl 0 and Ctrl+wheel; the level survives a restart.
   const setZoom = (factor: number): void => {
     const z = Math.min(1.5, Math.max(0.8, Math.round(factor * 10) / 10))
@@ -224,7 +252,23 @@ function registerIpc(): void {
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('app:install-update', () => requestInstall())
   ipcMain.handle('proxy:status', () => getProxyStatus())
-  ipcMain.handle('proxy:dashboard', () => shell.openExternal(DASHBOARD_URL))
+  ipcMain.handle('proxy:dashboard', () => shell.openExternal(dashboardUrl()))
+  ipcMain.handle('connection:check', () => checkConnection())
+  // O5: one text a friend can send: no chat text, no account names.
+  ipcMain.handle('app:diagnostics', async () => {
+    const s = getSettings()
+    const check = await checkConnection()
+    return [
+      `TeamDeck ${app.getVersion()} (${s.updateChannel})`,
+      `System: ${process.platform} ${process.getSystemVersion()} ${process.arch}, Electron ${process.versions.electron}`,
+      `Connection: ${s.connection} — ${check.ok ? 'ok' : 'not ready'}: ${check.text}`,
+      '',
+      'Last log lines:',
+      tailLog(200).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>')
+    ].join('\n')
+  })
+  ipcMain.handle('connection:has-key', () => hasApiKey())
+  ipcMain.handle('connection:set-key', (_e, key: string) => setApiKey(String(key ?? '')))
   ipcMain.handle('projects:list', () => listProjects())
   ipcMain.handle('projects:open', async () => {
     const result = mainWindow
@@ -253,12 +297,10 @@ function registerIpc(): void {
   )
   ipcMain.handle('chats:all', () => listChats())
   ipcMain.handle('tab:start', async (_e, args: StartTabArgs) => {
-    // Never start Claude Code outside the pool: without the proxy it would bill elsewhere.
-    const status = await getProxyStatus()
-    if (!status.online)
-      throw new Error(
-        `teamclaude is not running (${status.error}). Start it with: teamclaude server`
-      )
+    // Only with a working connection: in teamclaude mode, never outside the pool, since
+    // without the proxy Claude Code would bill elsewhere.
+    const check = await checkConnection()
+    if (!check.ok) throw new Error(`${check.text}${check.command ? ` Run: ${check.command}` : ''}`)
     return { tabId: sessions.start(args) }
   })
   ipcMain.handle(
@@ -435,8 +477,8 @@ app.whenReady().then(() => {
   onCatalog((catalog) => mainWindow?.webContents.send('catalog', catalog))
   setTimeout(() => void warmChatCache().catch(() => {}), 15_000)
   // Fill the model menu and "/" hints before the first chat; only through the pool.
-  void getProxyStatus().then((s) => {
-    if (s.online) void probeCatalog(proxiedEnv(), claudeExecutable())
+  void checkConnection().then((c) => {
+    if (c.ok) void probeCatalog(connectionEnv(), claudeExecutable())
   })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -19,10 +19,12 @@ import { ActivityPanel } from './components/ActivityPanel'
 import { Welcome } from './components/Welcome'
 import { SettingsDialog } from './components/SettingsDialog'
 import { StorageDialog } from './components/StorageDialog'
-import { AgentIcon } from './components/Icons'
+
 import { Select } from './components/Select'
 import { DialogHost } from './components/Dialog'
 import { McpDialog } from './components/McpDialog'
+import { WhatsNew } from './components/WhatsNew'
+import { Onboarding } from './components/Onboarding'
 import { ChatTitle } from './components/ChatTitle'
 import { HeaderMenu } from './components/HeaderMenu'
 import { MemoryDialog } from './components/MemoryDialog'
@@ -541,11 +543,13 @@ function App(): React.JSX.Element {
           ? 'running'
           : 'idle'
   }
-  const offline = proxy !== null && !proxy.online
+  const viaPool = (settings?.connection ?? 'teamclaude') === 'teamclaude'
+  // Only the pool can be "offline" here; other connections fail in the chat with a clear error.
+  const offline = viaPool && proxy !== null && !proxy.online
 
   return (
     <div
-      className={`layout ${sidebarOpen ? '' : 'no-sidebar'} ${settings && !settings.poolPanelOpen ? 'pool-closed' : ''}`}
+      className={`layout ${sidebarOpen ? '' : 'no-sidebar'} ${(settings && !settings.poolPanelOpen) || !viaPool ? 'pool-closed' : ''}`}
       style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}
     >
       {sidebarOpen && (
@@ -673,20 +677,22 @@ function App(): React.JSX.Element {
               title="Agents at work in all chats"
               onClick={() => setAgentsOpen((o) => !o)}
             >
-              <AgentIcon size={14} /> {agentsWorking}
+              <span className="spinner" /> {agentsWorking} working
             </button>
           )}
-          <button
-            className={`tabs-pill pool ${offline ? 'bad' : ''}`}
-            title={settings?.poolPanelOpen ? 'Hide the pool panel' : 'Show the pool panel'}
-            onClick={() => {
-              if (window.innerWidth <= 1180) setPoolOpen((o) => !o)
-              else saveSettings({ poolPanelOpen: !settings?.poolPanelOpen })
-            }}
-          >
-            <span className={`dot ${offline ? 'bad' : 'ok'}`} />
-            {poolLabel}
-          </button>
+          {viaPool && (
+            <button
+              className={`tabs-pill pool ${offline ? 'bad' : ''}`}
+              title={settings?.poolPanelOpen ? 'Hide the pool panel' : 'Show the pool panel'}
+              onClick={() => {
+                if (window.innerWidth <= 1180) setPoolOpen((o) => !o)
+                else saveSettings({ poolPanelOpen: !settings?.poolPanelOpen })
+              }}
+            >
+              <span className={`dot ${offline ? 'bad' : 'ok'}`} />
+              {poolLabel}
+            </button>
+          )}
         </div>
         {agentsOpen && agentsWorking > 0 && (
           <div className="agents-pop">
@@ -872,7 +878,7 @@ function App(): React.JSX.Element {
                   commands={catalog?.commands ?? []}
                   running={active.status === 'running'}
                   disabled={offline}
-                  disabledReason="teamclaude is offline — start it with: teamclaude server"
+                  disabledReason="teamclaude is not running. Start it with: teamclaude server (Settings → Connection)"
                   stopped={active.status === 'closed' || active.status === 'error'}
                   draft={active.composer}
                   onDraft={(draft) => dispatch({ type: 'composer', tabId: active.id, draft })}
@@ -896,6 +902,7 @@ function App(): React.JSX.Element {
           <Welcome
             proxy={proxy}
             onNewChat={onNewChat}
+            viaPool={viaPool}
             onOpenChat={(c) =>
               c.cwd &&
               onOpenSession(
@@ -944,23 +951,34 @@ function App(): React.JSX.Element {
         <MemoryDialog initialPath={active?.cwd} onClose={() => setMemoryOpen(false)} />
       )}
       <DialogHost />
-      <QuotaPanel
-        status={proxy}
-        floating={poolOpen}
-        onClose={() => {
-          setPoolOpen(false)
-          if (window.innerWidth > 1180) saveSettings({ poolPanelOpen: false })
-        }}
-      >
-        <ActivityPanel
-          tabs={state.tabs}
-          activeTabId={state.activeTabId}
-          onOpen={(tabId) => {
-            dispatch({ type: 'activate', tabId })
-            setPoolOpen(false)
-          }}
+      <WhatsNew />
+      {settings && !settings.onboarded && (
+        <Onboarding
+          settings={settings}
+          onChange={saveSettings}
+          onStart={onNewChat}
+          onDone={() => saveSettings({ onboarded: true })}
         />
-      </QuotaPanel>
+      )}
+      {viaPool && (
+        <QuotaPanel
+          status={proxy}
+          floating={poolOpen}
+          onClose={() => {
+            setPoolOpen(false)
+            if (window.innerWidth > 1180) saveSettings({ poolPanelOpen: false })
+          }}
+        >
+          <ActivityPanel
+            tabs={state.tabs}
+            activeTabId={state.activeTabId}
+            onOpen={(tabId) => {
+              dispatch({ type: 'activate', tabId })
+              setPoolOpen(false)
+            }}
+          />
+        </QuotaPanel>
+      )}
     </div>
   )
 }
