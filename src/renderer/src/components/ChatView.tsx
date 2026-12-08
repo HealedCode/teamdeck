@@ -71,25 +71,30 @@ const Row = memo(function Row({
   switch (item.kind) {
     case 'user':
       return (
-        <div className="msg user">
-          {!!item.refs?.length && (
-            <div className="refs">
-              {item.refs.map((title, i) => (
-                <span key={i} className="ref-chip" title={title}>
-                  <span className="ref-label">Chat:</span>
-                  <span className="ref-title">{title}</span>
-                </span>
-              ))}
-            </div>
-          )}
+        // Pictures sit above the bubble as cards, as in Claude; the bubble holds only words.
+        <div className="msg user-turn">
           {item.images.length > 0 && (
-            <div className="msg-images">
+            <div className={`msg-images ${item.images.length === 1 ? 'single' : ''}`}>
               {item.images.map((img, i) => (
                 <img key={i} src={imageSrc(img)} alt="" onClick={() => onZoom(imageSrc(img))} />
               ))}
             </div>
           )}
-          {item.text && <div className="msg-text">{item.text}</div>}
+          {(item.text || !!item.refs?.length) && (
+            <div className="user-bubble">
+              {!!item.refs?.length && (
+                <div className="refs">
+                  {item.refs.map((title, i) => (
+                    <span key={i} className="ref-chip" title={title}>
+                      <span className="ref-label">Chat:</span>
+                      <span className="ref-title">{title}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {item.text && <div className="msg-text">{item.text}</div>}
+            </div>
+          )}
           {item.delivery && (
             <div className="msg-delivery">
               {item.delivery === 'next' ? 'Sent while Claude worked' : 'Queued for after the turn'}

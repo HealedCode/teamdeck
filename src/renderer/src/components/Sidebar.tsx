@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatHit, ChatListing, ProjectInfo, SessionSummary } from '../../../shared/types'
 import { SessionRow, type RowChange } from './SessionRow'
+import { CHAT_DRAG } from '../chatLabels'
+import { confirmAsk } from '../dialogs'
 
 interface Props {
   onNewChat: (project: ProjectInfo) => void
@@ -19,6 +21,9 @@ interface Props {
   view: 'projects' | 'recent'
   onView: (view: 'projects' | 'recent') => void
 }
+
+/** The drag handlers an element needs to take a dropped chat. */
+type DropProps = Pick<React.HTMLAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -82,6 +87,73 @@ export function Sidebar(props: Props): React.JSX.Element {
   const [showHidden, setShowHidden] = useState<Set<string>>(new Set())
   const [showArchived, setShowArchived] = useState(false)
   const [changed, setChanged] = useState(0)
+  /** Where a dragged chat would land: a project path, or "pin:<path>" / "unpin:<path>". */
+  const [dropAt, setDropAt] = useState<string | null>(null)
+  const [dropError, setDropError] = useState<string | null>(null)
+
+  const dragged = (
+    e: React.DragEvent
+  ): { sessionId: string; dir: string; pinned: boolean; open: boolean } | null => {
+    try {
+      return JSON.parse(e.dataTransfer.getData(CHAT_DRAG))
+    } catch {
+      return null
+    }
+  }
+
+  /** Props that make an element take a dropped chat. */
+  const dropZone = (
+    target: string,
+    onDrop: (chat: {
+      sessionId: string
+      dir: string
+      pinned: boolean
+      open: boolean
+    }) => Promise<void>
+  ): DropProps => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(CHAT_DRAG)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      if (dropAt !== target) setDropAt(target)
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropAt(null)
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      setDropAt(null)
+      const chat = dragged(e)
+      if (!chat) return
+      setDropError(null)
+      onDrop(chat).catch((err) =>
+        setDropError(
+          String(err?.message ?? err).replace(
+            /^Error invoking remote method '[^']+': (Error: )?/,
+            ''
+          )
+        )
+      )
+    }
+  })
+
+  const moveInto = (p: ProjectInfo): DropProps =>
+    dropZone(p.path, async (chat) => {
+      if (chat.dir.toLowerCase() === p.path.toLowerCase()) return
+      if (chat.open) throw new Error('Close the chat before moving it.')
+      await window.api.moveChat(chat.sessionId, chat.dir, p.path)
+      void reloadProjects()
+      load(p.path)
+      load(chat.dir)
+      setChanged((n) => n + 1)
+    })
+
+  const pinZone = (p: ProjectInfo, pin: boolean): DropProps =>
+    dropZone(`${pin ? 'pin' : 'unpin'}:${p.path}`, async (chat) => {
+      if (chat.pinned === pin) return
+      await window.api.setPinned(chat.sessionId, pin)
+      load(p.path)
+    })
   const [query, setQuery] = useState('')
   const [titleHits, setTitleHits] = useState<ChatHit[]>([])
   const [textHits, setTextHits] = useState<ChatHit[] | 'loading'>([])
@@ -150,12 +222,12 @@ export function Sidebar(props: Props): React.JSX.Element {
   }
 
   const remove = async (p: ProjectInfo): Promise<void> => {
-    if (
-      !window.confirm(
-        `Remove "${p.name}" from the list? Its chats stay on disk, and a new chat there brings it back.`
-      )
+    const yes = await confirmAsk(
+      `Remove "${p.name}" from the list?`,
+      'Its chats stay on disk, and a new chat there brings it back.',
+      'Remove'
     )
-      return
+    if (!yes) return
     await window.api.removeProject(p.path)
     if (open === p.path) setOpen(null)
     await reloadProjects()
@@ -206,7 +278,7 @@ export function Sidebar(props: Props): React.JSX.Element {
     let budget = showAll.has(p.path) ? Infinity : FIRST
     return (
       <div key={p.path} className={`project ${isOpen ? 'open' : ''} ${nested ? 'nested' : ''}`}>
-        <div className="project-row">
+        <div className={`project-row ${dropAt === p.path ? 'drop' : ''}`} {...moveInto(p)}>
           <button
             className="project-name"
             onClick={() => setOpen(isOpen ? null : p.path)}
@@ -232,6 +304,16 @@ export function Sidebar(props: Props): React.JSX.Element {
             <button className="session new-chat" onClick={() => onNewChat(p)}>
               + New chat
             </button>
+            {dropError && <div className="drop-error">{dropError}</div>}
+            {/* Somewhere to drop a chat to pin it when nothing is pinned yet. */}
+            {arranged && !arranged.groups.some(([n]) => n === 'Pinned') && dropAt !== null && (
+              <div
+                className={`pin-drop ${dropAt === `pin:${p.path}` ? 'drop' : ''}`}
+                {...pinZone(p, true)}
+              >
+                Drop here to pin
+              </div>
+            )}
             {list === 'loading' && <div className="muted small pad">Loading…</div>}
             {arranged && shownCount === 0 && arranged.hidden.length === 0 && (
               <div className="muted small pad">
@@ -243,7 +325,11 @@ export function Sidebar(props: Props): React.JSX.Element {
               budget -= take.length
               if (!take.length) return null
               return (
-                <div key={name} className="session-group">
+                <div
+                  key={name}
+                  className={`session-group ${dropAt === `${name === 'Pinned' ? 'pin' : 'unpin'}:${p.path}` ? 'drop' : ''}`}
+                  {...pinZone(p, name === 'Pinned')}
+                >
                   <div className="session-group-label">{name}</div>
                   {take.map((s) => row(p, s))}
                 </div>

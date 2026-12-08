@@ -21,6 +21,9 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { StorageDialog } from './components/StorageDialog'
 import { AgentIcon } from './components/Icons'
 import { Select } from './components/Select'
+import { DialogHost } from './components/Dialog'
+import { McpDialog } from './components/McpDialog'
+import { ask, confirmAsk } from './dialogs'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -102,6 +105,7 @@ function App(): React.JSX.Element {
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [storageOpen, setStorageOpen] = useState(false)
+  const [mcpOpen, setMcpOpen] = useState(false)
   /** A line about something done on its own, e.g. auto-archive. */
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => window.api.onNotice(setNotice), [])
@@ -117,6 +121,38 @@ function App(): React.JSX.Element {
   const toggleSidebar = (): void => saveSettings({ sidebarOpen: !sidebarOpen })
 
   useEffect(() => window.api.onInstallPending(setInstallPending), [])
+
+  // Questions from the main process, asked in the app's own dialog.
+  useEffect(
+    () =>
+      window.api.onAsk((q) => {
+        const chats = `${q.count} ${q.count === 1 ? 'chat is' : 'chats are'} still working`
+        const detail =
+          'Stopping now ends them mid-task. Their history stays on disk and they can be continued.'
+        if (q.kind === 'quit')
+          void ask({
+            title: chats,
+            message: detail,
+            cancel: 'stay',
+            buttons: [
+              { value: 'stay', label: 'Keep working' },
+              { value: 'quit', label: 'Quit anyway', kind: 'danger' }
+            ]
+          }).then((choice) => window.api.answer('quit', choice))
+        else
+          void ask({
+            title: chats,
+            message: `${detail} The update can also wait until they finish.`,
+            cancel: 'cancel',
+            buttons: [
+              { value: 'cancel', label: 'Cancel' },
+              { value: 'now', label: 'Install now', kind: 'danger' },
+              { value: 'wait', label: 'Install when they finish', kind: 'primary' }
+            ]
+          }).then((choice) => window.api.answer('install', choice))
+      }),
+    []
+  )
   const [proxy, setProxy] = useState<ProxyStatus | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -345,11 +381,20 @@ function App(): React.JSX.Element {
   const closeTab = (tabId: string): void => {
     const tab = state.tabs.find((t) => t.id === tabId)
     if (!tab) return
-    if (
-      tab.status === 'running' &&
-      !window.confirm(`"${tab.title}" is still working. Close it and stop Claude?`)
-    )
+    if (tab.status === 'running') {
+      void confirmAsk(
+        `"${tab.title}" is still working`,
+        'Closing the tab stops Claude. The chat stays on disk and can be continued.',
+        'Close and stop',
+        true
+      ).then((yes) => yes && doClose(tab))
       return
+    }
+    doClose(tab)
+  }
+
+  const doClose = (tab: (typeof state.tabs)[number]): void => {
+    const tabId = tab.id
     closedTabs.current.push({ sessionId: tab.sessionId, cwd: tab.cwd, title: tab.title })
     if (closedTabs.current.length > 20) closedTabs.current.shift()
     void window.api.closeTab(tabId)
@@ -682,15 +727,17 @@ function App(): React.JSX.Element {
                   danger: m.value === 'bypassPermissions'
                 }))}
                 onChange={(mode) => {
-                  if (
-                    mode === 'bypassPermissions' &&
-                    !window.confirm(
-                      'Bypass runs every tool without asking, including shell commands that change or delete files. Turn it on for this chat?'
-                    )
-                  )
-                    return
-                  dispatch({ type: 'mode', tabId: active.id, mode })
-                  window.api.setMode(active.id, mode).catch((err) => setBanner(String(err)))
+                  const apply = (): void => {
+                    dispatch({ type: 'mode', tabId: active.id, mode })
+                    window.api.setMode(active.id, mode).catch((err) => setBanner(String(err)))
+                  }
+                  if (mode !== 'bypassPermissions') return apply()
+                  void confirmAsk(
+                    'Turn on Bypass for this chat?',
+                    'Bypass runs every tool without asking, including shell commands that change or delete files.',
+                    'Turn on Bypass',
+                    true
+                  ).then((yes) => yes && apply())
                 }}
               />
             </div>
@@ -723,6 +770,7 @@ function App(): React.JSX.Element {
                   stopped={active.status === 'closed' || active.status === 'error'}
                   draft={active.composer}
                   onDraft={(draft) => dispatch({ type: 'composer', tabId: active.id, draft })}
+                  onOpenMcp={() => setMcpOpen(true)}
                   onCopyInstead={(draft) =>
                     void forkChat(active).then(
                       (tabId) => tabId && dispatch({ type: 'composer', tabId, draft })
@@ -770,6 +818,8 @@ function App(): React.JSX.Element {
           onClose={() => setSettingsOpen(false)}
         />
       )}
+      {mcpOpen && active && <McpDialog tabId={active.id} onClose={() => setMcpOpen(false)} />}
+      <DialogHost />
       <QuotaPanel
         status={proxy}
         floating={poolOpen}

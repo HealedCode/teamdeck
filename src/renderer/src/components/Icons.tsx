@@ -128,3 +128,41 @@ export const AgentIcon = (p: IconProps): React.JSX.Element => (
     <path d="M12 4v4M9 13h.01M15 13h.01" />
   </Svg>
 )
+
+export const PlusIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+)
+
+export const PaperclipIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="m20 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+  </Svg>
+)
+
+export const ScreenshotIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+    <circle cx="12" cy="12" r="3" />
+  </Svg>
+)
+
+export const ChatIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+  </Svg>
+)
+
+export const SlashIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="4" />
+    <path d="m14.5 7.5-5 9" />
+  </Svg>
+)
+
+export const PlugIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v4" />
+  </Svg>
+)

@@ -65,23 +65,30 @@ function installNow(): void {
 /** Restart to update, but never in the middle of a working chat without asking. */
 async function requestInstall(): Promise<void> {
   if (working.size === 0) return installNow()
-  const n = working.size
-  const options = {
-    type: 'warning' as const,
-    buttons: ['Install when they finish', 'Install now', 'Cancel'],
-    defaultId: 0,
-    cancelId: 2,
-    message: `${n} ${n === 1 ? 'chat is' : 'chats are'} still working`,
-    detail:
-      'Installing now stops them mid-task. Their history stays on disk and they can be continued.'
+  ask('install')
+}
+
+/** Questions waiting for the window's answer; a second click does not stack another. */
+const asking = new Set<string>()
+function ask(kind: 'quit' | 'install'): void {
+  if (!mainWindow || asking.has(kind)) return
+  asking.add(kind)
+  mainWindow.webContents.send('app:ask', { kind, count: working.size })
+}
+
+/** The window's answer to a question asked with "app:ask". */
+function onAnswer(kind: string, choice: string): void {
+  asking.delete(kind)
+  if (kind === 'install') {
+    if (choice === 'now') installNow()
+    if (choice === 'wait') {
+      installWhenIdle = true
+      mainWindow?.webContents.send('app:install-pending', true)
+    }
   }
-  const { response } = mainWindow
-    ? await dialog.showMessageBox(mainWindow, options)
-    : await dialog.showMessageBox(options)
-  if (response === 1) installNow()
-  if (response === 0) {
-    installWhenIdle = true
-    mainWindow?.webContents.send('app:install-pending', true)
+  if (kind === 'quit' && choice === 'quit' && mainWindow) {
+    quitting = true
+    mainWindow.close()
   }
 }
 
@@ -134,11 +141,11 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     title: 'TeamDeck',
-    backgroundColor: '#14161a',
+    backgroundColor: '#1f1e1d',
     autoHideMenuBar: true,
     // No system title bar: the app draws its own top row and the window buttons sit on it.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#1a1d22', symbolColor: '#8b929c', height: 40 },
+    titleBarOverlay: { color: '#262624', symbolColor: '#9b9994', height: 40 },
     // macOS: centre the traffic lights in the same 40px row.
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 13 } } : {}),
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -153,18 +160,13 @@ function createWindow(): void {
   // Closing the window while chats work asks first: quitting stops them mid-task.
   mainWindow.on('close', (e) => {
     if (quitting || working.size === 0 || !mainWindow) return
-    const n = working.size
-    const choice = dialog.showMessageBoxSync(mainWindow, {
-      type: 'warning',
-      buttons: ['Keep working', 'Quit anyway'],
-      defaultId: 0,
-      cancelId: 0,
-      message: `${n} ${n === 1 ? 'chat is' : 'chats are'} still working`,
-      detail: 'Quitting stops them mid-task. Their history stays on disk and they can be continued.'
-    })
-    if (choice === 1) quitting = true
-    else e.preventDefault()
+    // A window that cannot answer must still close.
+    if (mainWindow.webContents.isCrashed()) return
+    e.preventDefault()
+    ask('quit')
   })
+  // A reloaded window has lost any open question; ask again next time.
+  mainWindow.webContents.on('did-start-loading', () => asking.clear())
   mainWindow.webContents.on('render-process-gone', (_e, details) =>
     log('error', 'window', `render process gone: ${details.reason}`)
   )
@@ -247,6 +249,7 @@ function registerIpc(): void {
     log('error', String(source).slice(0, 40), String(message).slice(0, 4000))
   )
   ipcMain.handle('logs:open', () => shell.openPath(logDir()))
+  ipcMain.on('app:answer', (_e, kind: string, choice: string) => onAnswer(kind, choice))
   ipcMain.handle(
     'tab:permission',
     (_e, tabId: string, requestId: string, decision: PermissionDecision, reply?: PermissionReply) =>
@@ -277,7 +280,7 @@ function registerIpc(): void {
     mainWindow.setTitleBarOverlay(
       theme === 'light'
         ? { color: '#f3f1ee', symbolColor: '#5b5f66' }
-        : { color: '#1a1d22', symbolColor: '#8b929c' }
+        : { color: '#262624', symbolColor: '#9b9994' }
     )
   })
   ipcMain.handle('chats:move', async (_e, sessionId: string, fromDir: string, toDir: string) => {
@@ -314,6 +317,13 @@ function registerIpc(): void {
     sessions.setEffort(tabId, effort)
   )
   ipcMain.handle('catalog:get', () => getCatalog())
+  ipcMain.handle('mcp:status', (_e, tabId: string) => sessions.mcpStatus(tabId))
+  ipcMain.handle('mcp:toggle', (_e, tabId: string, name: string, enabled: boolean) =>
+    sessions.mcpToggle(tabId, name, enabled)
+  )
+  ipcMain.handle('mcp:reconnect', (_e, tabId: string, name: string) =>
+    sessions.mcpReconnect(tabId, name)
+  )
   ipcMain.handle('screenshot:capture', () => captureScreenshot())
 }
 

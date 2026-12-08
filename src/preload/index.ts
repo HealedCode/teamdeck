@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { Catalog, DeckApi, TabEvent, UpdateState } from '../shared/types'
+import type { AppQuestion, Catalog, DeckApi, TabEvent, UpdateState } from '../shared/types'
 
 const api: DeckApi = {
   appVersion: () => ipcRenderer.invoke('app:version'),
@@ -47,6 +47,12 @@ const api: DeckApi = {
   setClaudeCleanup: (days) => ipcRenderer.invoke('claude:cleanup:set', days),
   showFolder: (path) => ipcRenderer.invoke('folder:show', path),
   setWindowTheme: (theme) => ipcRenderer.send('window:theme', theme),
+  onAsk: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, q: AppQuestion): void => listener(q)
+    ipcRenderer.on('app:ask', handler)
+    return () => ipcRenderer.removeListener('app:ask', handler)
+  },
+  answer: (kind, choice) => ipcRenderer.send('app:answer', kind, choice),
   copyText: (text) => ipcRenderer.send('clipboard:write', text),
   onChatsChanged: (listener) => {
     const handler = (): void => listener()
@@ -74,6 +80,9 @@ const api: DeckApi = {
   setModel: (tabId, model) => ipcRenderer.invoke('tab:model', tabId, model),
   setEffort: (tabId, effort) => ipcRenderer.invoke('tab:effort', tabId, effort),
   getCatalog: () => ipcRenderer.invoke('catalog:get'),
+  mcpStatus: (tabId) => ipcRenderer.invoke('mcp:status', tabId),
+  mcpToggle: (tabId, name, enabled) => ipcRenderer.invoke('mcp:toggle', tabId, name, enabled),
+  mcpReconnect: (tabId, name) => ipcRenderer.invoke('mcp:reconnect', tabId, name),
   onCatalog: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, catalog: Catalog): void => listener(catalog)
     ipcRenderer.on('catalog', handler)

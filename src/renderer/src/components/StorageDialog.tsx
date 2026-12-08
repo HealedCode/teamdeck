@@ -236,7 +236,7 @@ export function StorageDialog({
         {message && <div className="storage-message">{message}</div>}
 
         <div className="dialog-section">Automatic</div>
-        <label className="setting">
+        <div className="setting">
           <span>Archive chats untouched for</span>
           <Select
             value={settings?.autoArchiveDays ?? 0}
@@ -247,8 +247,8 @@ export function StorageDialog({
               ...[30, 60, 90].map((d) => ({ value: d, label: `${d} days` }))
             ]}
           />
-        </label>
-        <label className="setting">
+        </div>
+        <div className="setting">
           <span>Move chats untouched for this long to the recycle bin, once a day</span>
           <Select
             value={settings?.autoTrashDays ?? 0}
@@ -259,13 +259,13 @@ export function StorageDialog({
               ...[90, 180, 365].map((d) => ({ value: d, label: `${d} days` }))
             ]}
           />
-        </label>
+        </div>
         <div className="setting-hint">
           Pinned chats are never archived or moved. Both run at start and then once a day.
         </div>
 
         <div className="dialog-section">Claude Code&apos;s own clean-up</div>
-        <label className="setting">
+        <div className="setting">
           <span>
             cleanupPeriodDays in ~/.claude/settings.json:{' '}
             {cleanup === undefined
@@ -289,7 +289,7 @@ export function StorageDialog({
               }))
             ]}
           />
-        </label>
+        </div>
         <div className="setting-hint">
           Claude Code can delete chats older than this when it starts, pinned in TeamDeck or not.
           Set a long period to be sure old chats stay.

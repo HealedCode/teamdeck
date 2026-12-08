@@ -26,7 +26,8 @@ import type {
   PermissionMode,
   SessionSummary,
   StartTabArgs,
-  TabEvent
+  TabEvent,
+  McpServer
 } from '../shared/types'
 import { app } from 'electron'
 import { createRequire } from 'module'
@@ -226,6 +227,30 @@ class Tab {
     for (const [taskId, agentId] of this.taskAgent) {
       if (agentId === toolUseId) await this.q?.stopTask(taskId)
     }
+  }
+
+  /**
+   * MCP servers as this tab's Claude Code sees them. A new chat starts Claude Code to find out;
+   * a reopened one waits for its first message, since it may still be open in a terminal.
+   */
+  async mcpStatus(): Promise<McpServer[] | null> {
+    if (!this.q && this.sessionId) return null
+    const list = await this.ensureStarted().mcpServerStatus()
+    return list.map((s) => ({
+      name: s.name,
+      status: s.status,
+      error: s.error,
+      source: s.source ?? s.scope,
+      tools: s.tools?.length ?? 0
+    }))
+  }
+
+  async mcpToggle(name: string, enabled: boolean): Promise<void> {
+    await this.ensureStarted().toggleMcpServer(name, enabled)
+  }
+
+  async mcpReconnect(name: string): Promise<void> {
+    await this.ensureStarted().reconnectMcpServer(name)
   }
 
   async setEffort(effort: Effort): Promise<void> {
@@ -671,6 +696,18 @@ export class SessionManager {
 
   setEffort(tabId: string, effort: Effort): Promise<void> {
     return this.require(tabId).setEffort(effort)
+  }
+
+  mcpStatus(tabId: string): Promise<McpServer[] | null> {
+    return this.require(tabId).mcpStatus()
+  }
+
+  mcpToggle(tabId: string, name: string, enabled: boolean): Promise<void> {
+    return this.require(tabId).mcpToggle(name, enabled)
+  }
+
+  mcpReconnect(tabId: string, name: string): Promise<void> {
+    return this.require(tabId).mcpReconnect(name)
   }
 
   stopAgent(tabId: string, toolUseId: string): Promise<void> {

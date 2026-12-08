@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/types'
 import { imageSrc, toAttachment } from '../util'
 import { ChatPicker } from './ChatPicker'
+import { PlusMenu } from './PlusMenu'
 import { QueueIcon, SendIcon, StopIcon } from './Icons'
 
 interface Props {
@@ -26,6 +27,8 @@ interface Props {
   onDraft: (draft: ComposerDraft) => void
   /** The chat is open elsewhere and the person chose a copy: fork, and carry this message over. */
   onCopyInstead: (draft: ComposerDraft) => void
+  /** Opens the Plugins & MCP panel of this chat. */
+  onOpenMcp: () => void
 }
 
 export interface ComposerDraft {
@@ -44,7 +47,8 @@ export function Composer({
   stopped,
   draft,
   onDraft,
-  onCopyInstead
+  onCopyInstead,
+  onOpenMcp
 }: Props): React.JSX.Element {
   const [text, setText] = useState(draft.text)
   const [images, setImages] = useState<ImageAttachment[]>(draft.images)
@@ -71,6 +75,7 @@ export function Composer({
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     area.current?.focus()
@@ -107,7 +112,11 @@ export function Composer({
   const onDrop = (e: React.DragEvent): void => {
     e.preventDefault()
     setDragging(false)
-    const files = [...e.dataTransfer.files]
+    addFiles([...e.dataTransfer.files])
+  }
+
+  /** Images go in as pictures; other files as @paths, which Claude Code reads itself. */
+  const addFiles = (files: File[]): void => {
     const imgs = files.filter((f) => f.type.startsWith('image/'))
     if (imgs.length) void addBlobs(imgs)
     // Other files go in as paths: Claude Code reads them itself.
@@ -355,48 +364,28 @@ export function Composer({
         </div>
       )}
       <div className="composer-row">
-        <button
-          className={`icon-btn snip ${capturing ? 'active' : ''}`}
-          title={capturing ? 'Select an area… (Esc cancels)' : 'Screenshot an area (Ctrl+Shift+S)'}
+        <PlusMenu
           disabled={disabled}
-          onClick={() => void capture()}
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </button>
-        <button
-          className={`icon-btn snip ${picker ? 'active' : ''}`}
-          title="Attach another chat (or type @)"
-          disabled={disabled}
-          // The picker closes on outside mousedown; this button toggles it itself.
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={() => (picker ? closePicker() : setPicker({ at: -1 }))}
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-            <path d="M9 12h6M12 9v6" />
-          </svg>
-        </button>
+          capturing={capturing}
+          onFiles={() => fileInput.current?.click()}
+          onScreenshot={() => void capture()}
+          onChat={() => setPicker({ at: -1 })}
+          onCommands={() => {
+            setText((t) => (t.startsWith('/') ? t : `/${t}`))
+            focusAt(1)
+          }}
+          onMcp={onOpenMcp}
+        />
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            addFiles([...(e.target.files ?? [])])
+            e.target.value = ''
+          }}
+        />
         <textarea
           ref={area}
           rows={1}

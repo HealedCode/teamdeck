@@ -145,6 +145,23 @@ export interface PermissionReply {
   message?: string
 }
 
+/** One MCP server as a tab's Claude Code sees it. */
+export interface McpServer {
+  name: string
+  status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled'
+  error?: string
+  /** Where it is configured: user, project, local, plugin, claudeai, sdk (TeamDeck's own). */
+  source?: string
+  tools: number
+}
+
+/** A question the main process asks through the window, as an in-app dialog. */
+export interface AppQuestion {
+  kind: 'quit' | 'install'
+  /** Chats still working. */
+  count: number
+}
+
 /** All app settings, kept by the main process in one file. */
 export interface MainSettings {
   /** Format version of the settings file. */
@@ -317,6 +334,9 @@ export interface DeckApi {
   /** Claude Code's own cleanupPeriodDays from ~/.claude/settings.json; null = not set. */
   getClaudeCleanup(): Promise<number | null>
   setClaudeCleanup(days: number | null): Promise<void>
+  /** The main process needs an answer: quit with working chats, or install an update. */
+  onAsk(listener: (question: AppQuestion) => void): () => void
+  answer(kind: AppQuestion['kind'], choice: string): void
   /** The window frame follows the app's light or dark look. */
   setWindowTheme(theme: 'dark' | 'light'): void
   /** Opens a folder in Explorer. */
@@ -344,6 +364,10 @@ export interface DeckApi {
   /** Switches the reasoning effort of a tab; '' goes back to the model's default. */
   setEffort(tabId: string, effort: Effort): Promise<void>
   getCatalog(): Promise<Catalog | null>
+  /** MCP servers of a tab's Claude Code; null while a reopened chat has not started yet. */
+  mcpStatus(tabId: string): Promise<McpServer[] | null>
+  mcpToggle(tabId: string, name: string, enabled: boolean): Promise<void>
+  mcpReconnect(tabId: string, name: string): Promise<void>
   onCatalog(listener: (catalog: Catalog) => void): () => void
   /** Opens the Windows snipping overlay and resolves with the captured image, or null. */
   captureScreenshot(): Promise<ImageAttachment | null>

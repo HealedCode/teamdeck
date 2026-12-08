@@ -1,22 +1,22 @@
 :root {
-  --bg: #14161a;
-  --panel: #1a1d22;
-  --panel-2: #20242a;
-  --line: #2a2f37;
-  --line-2: #353b45;
-  --text: #e6e8eb;
-  --muted: #8b929c;
+  --bg: #1f1e1d;
+  --panel: #262624;
+  --panel-2: #302f2d;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.11);
+  --text: #ecebe8;
+  --muted: #9b9994;
   --accent: #d97757;
   --accent-soft: rgba(217, 119, 87, 0.14);
   --ok: #4fb286;
   --warn: #d6a03d;
   --bad: #e06c6c;
   --bad-soft: rgba(224, 108, 108, 0.12);
-  --radius: 8px;
+  --radius: 10px;
   --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace;
-  --text-2: #c9cdd3;
-  --line-3: #4a515c;
+  --text-2: #d0cec9;
+  --line-3: rgba(255, 255, 255, 0.2);
   --on-accent: #1a1209;
   --diff-del-bg: rgba(224, 108, 108, 0.12);
   --diff-add-bg: rgba(79, 178, 134, 0.12);
@@ -66,7 +66,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 var(--font);
+  font: 14.5px/1.55 var(--font);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -506,9 +506,16 @@ code,
   gap: 12px;
 }
 
-.msg.user {
+.msg.user-turn {
   align-self: flex-end;
   max-width: 80%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.user-bubble {
+  max-width: 100%;
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: 14px 14px 4px 14px;
@@ -523,15 +530,25 @@ code,
 .msg-images {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
-  margin-bottom: 6px;
 }
+/* Several pictures: even square cards. One picture: a larger preview in its own shape. */
 .msg-images img {
-  max-width: 320px;
-  max-height: 240px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  object-position: top left;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
   display: block;
+}
+.msg-images.single img {
+  width: auto;
+  height: auto;
+  max-width: min(360px, 100%);
+  max-height: 240px;
+  object-fit: contain;
 }
 
 .markdown {
@@ -1247,9 +1264,10 @@ kbd {
   width: calc(100% - 48px);
   margin: 0 auto;
   border: 1px solid var(--line-2);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--panel);
-  padding: 8px;
+  padding: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
   transition: border-color 0.15s;
 }
 .composer:focus-within {
@@ -1280,36 +1298,44 @@ kbd {
 
 .attachments {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
-  padding: 4px 4px 8px;
+  padding: 4px 4px 10px;
+  overflow-x: auto;
 }
 
 .thumb {
   position: relative;
+  flex: none;
 }
 .thumb img {
-  height: 72px;
-  max-width: 160px;
+  width: 112px;
+  height: 112px;
   object-fit: cover;
-  border-radius: 8px;
-  border: 1px solid var(--line);
+  object-position: top left;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
   display: block;
 }
 .thumb button {
   position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 20px;
-  height: 20px;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: var(--panel-2);
-  border: 1px solid var(--line-2);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  border: 0;
+  opacity: 0;
+  transition: opacity 0.12s ease;
   font-size: 13px;
   line-height: 1;
 }
+.thumb:hover button {
+  opacity: 1;
+}
 .thumb button:hover {
-  background: var(--bad);
+  background: rgba(0, 0, 0, 0.8);
 }
 
 .composer {
@@ -2707,26 +2733,31 @@ select:focus-visible,
 /* Round composer buttons: send, stop, queue */
 .round-btn {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: 10px;
   border: 1px solid transparent;
   align-self: flex-end;
 }
 .round-btn.send {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.round-btn.send:hover:not(:disabled) {
+  background: rgba(217, 119, 87, 0.24);
 }
 .round-btn.send:disabled {
-  background: var(--panel-2);
+  background: transparent;
   color: var(--muted);
+  opacity: 0.6;
   cursor: default;
 }
 .round-btn.stop {
-  background: var(--text);
-  color: var(--bg);
+  background: var(--panel-2);
+  color: var(--text);
+  border-color: var(--line-2);
 }
 .round-btn.stop:hover {
   opacity: 0.85;
@@ -2887,6 +2918,12 @@ select:focus-visible,
   border-radius: 10px;
   box-shadow: 0 12px 32px var(--shadow);
 }
+.select-menu.floating {
+  position: fixed;
+  right: auto;
+  min-width: 0;
+  z-index: 200;
+}
 .select-menu.above {
   top: auto;
   bottom: calc(100% + 4px);
@@ -2957,6 +2994,176 @@ select:focus-visible,
 }
 .toggle.on .toggle-knob {
   transform: translateX(16px);
+}
+
+/* Dragging chats onto projects and groups */
+.session-row[draggable='true'] {
+  cursor: grab;
+}
+.project-row.drop,
+.session-group.drop {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 87, 0.5);
+  border-radius: 8px;
+}
+.pin-drop {
+  margin: 4px 8px;
+  padding: 6px;
+  border: 1px dashed var(--line-2);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.pin-drop.drop {
+  border-color: rgba(217, 119, 87, 0.6);
+  color: var(--text);
+}
+.drop-error {
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--bad);
+}
+
+/* In-app dialogs (instead of the system ones) */
+.ask-dialog {
+  width: min(440px, calc(100vw - 48px));
+  padding: 20px 22px 18px;
+}
+.ask-dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.ask-dialog-message {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.ask-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+/* Composer "+" menu */
+.plus {
+  position: relative;
+  align-self: flex-end;
+}
+.plus-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  min-width: 260px;
+  padding: 5px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  z-index: 20;
+}
+.plus-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.plus-item:hover {
+  background: var(--panel-2);
+}
+.plus-icon {
+  display: grid;
+  color: var(--muted);
+}
+.plus-label {
+  flex: 1;
+}
+.plus-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.plus-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+/* Plugins & MCP */
+.mcp-dialog .setting-hint {
+  margin: 0 0 12px;
+}
+.mcp-empty {
+  padding: 18px 0 6px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.mcp-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.mcp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.mcp-row + .mcp-row {
+  border-top: 1px solid var(--line);
+}
+.mcp-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.mcp-dot.connected {
+  background: #6fbf73;
+}
+.mcp-dot.pending {
+  background: #d9b45a;
+}
+.mcp-dot.failed,
+.mcp-dot.needs-auth {
+  background: #e07a6a;
+}
+.mcp-dot.disabled {
+  background: transparent;
+  border: 1px solid var(--line-3);
+}
+.mcp-main {
+  flex: 1;
+  min-width: 0;
+}
+.mcp-name {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mcp-error {
+  margin-top: 2px;
+  color: #e07a6a;
+  font-size: 12px;
+  word-break: break-word;
 }
 
 /* Narrow windows. Kept last so these rules win over the ones above. */
