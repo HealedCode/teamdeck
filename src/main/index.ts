@@ -1,5 +1,5 @@
-import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
-import { join } from 'path'
+import { app, shell, BrowserWindow, dialog, ipcMain, Notification } from 'electron'
+import { basename, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type {
@@ -15,7 +15,7 @@ import { captureScreenshot } from './screenshot'
 import { listChats, searchChats, warmChatCache } from './chats'
 import { addProject, listProjects, removeProject } from './projects'
 import { DASHBOARD_URL, getProxyStatus, proxiedEnv } from './proxy'
-import { SessionManager, claudeExecutable, history, summaries } from './sessions'
+import { SessionManager, claudeExecutable, fork, history, summaries } from './sessions'
 import { getCatalog, onCatalog, probeCatalog } from './catalog'
 import { checkOnFocus, installUpdate, startUpdater } from './updater'
 
@@ -26,7 +26,36 @@ let mainWindow: BrowserWindow | null = null
 
 const sessions = new SessionManager((tabId: string, event: TabEvent) => {
   mainWindow?.webContents.send('tab:event', tabId, event)
+  notifyIfAway(tabId, event)
 })
+
+/** Tabs that were working, so a later "idle" means a finished turn. */
+const working = new Set<string>()
+
+/**
+ * A desktop notification when Claude finishes or needs a decision while the window is not
+ * in front. Clicking it brings the window back on that tab.
+ */
+function notifyIfAway(tabId: string, event: TabEvent): void {
+  if (event.type === 'status' && event.status === 'running') working.add(tabId)
+  const finished = event.type === 'status' && event.status !== 'running' && working.delete(tabId)
+  const asks = event.type === 'permission'
+  if (!(finished || asks) || !mainWindow || mainWindow.isFocused() || !Notification.isSupported()) return
+  const project = basename(sessions.cwdOf(tabId) ?? '') || 'TeamDeck'
+  const note = new Notification(
+    asks
+      ? { title: `Claude needs your OK · ${project}`, body: `Wants to use ${event.request.toolName}` }
+      : { title: `Claude finished · ${project}`, body: event.type === 'status' && event.status === 'error' ? 'The chat stopped with an error.' : 'Your chat is ready.' }
+  )
+  note.on('click', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+    mainWindow.webContents.send('tab:activate', tabId)
+  })
+  note.show()
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -41,6 +70,8 @@ function createWindow(): void {
     // No system title bar: the app draws its own top row and the window buttons sit on it.
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#1a1d22', symbolColor: '#8b929c', height: 40 },
+    // macOS: centre the traffic lights in the same 40px row.
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 13 } } : {}),
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -99,6 +130,8 @@ function registerIpc(): void {
     sessions.respond(tabId, requestId, decision)
   )
   ipcMain.handle('tab:mode', (_e, tabId: string, mode: PermissionMode) => sessions.setMode(tabId, mode))
+  ipcMain.handle('tab:stop-agent', (_e, tabId: string, toolUseId: string) => sessions.stopAgent(tabId, toolUseId))
+  ipcMain.handle('sessions:fork', (_e, sessionId: string, dir: string, upToUuid?: string) => fork(sessionId, dir, upToUuid))
   ipcMain.handle('tab:model', (_e, tabId: string, model: string) => sessions.setModel(tabId, model))
   ipcMain.handle('tab:effort', (_e, tabId: string, effort: Effort) => sessions.setEffort(tabId, effort))
   ipcMain.handle('catalog:get', () => getCatalog())
@@ -106,7 +139,8 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('dev.teamdeck')
+  // Must match electron-builder's appId: Windows ties notifications to the Start menu shortcut's id.
+  electronApp.setAppUserModelId('dev.teamdeck.app')
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
   registerIpc()
   createWindow()

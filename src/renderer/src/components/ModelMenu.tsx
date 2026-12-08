@@ -12,7 +12,14 @@ const EFFORT_HINT: Record<Effort, string> = {
   max: 'Deepest thinking, slowest, uses the most of your limits'
 }
 
-const LABEL: Record<Effort, string> = { '': 'Default', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+const LABEL: Record<Effort, string> = {
+  '': 'Default',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max'
+}
 const label = (e: Effort): string => LABEL[e]
 
 /** "Opus 5.5 · Best for everyday…" → "Opus 5.5" */
@@ -29,7 +36,14 @@ interface Props {
 }
 
 /** Model and effort picker for the chat header, like Claude Code's /model. */
-export function ModelMenu({ catalog, model, effort, running, onModel, onEffort }: Props): React.JSX.Element {
+export function ModelMenu({
+  catalog,
+  model,
+  effort,
+  running,
+  onModel,
+  onEffort
+}: Props): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [custom, setCustom] = useState('')
   const box = useRef<HTMLDivElement>(null)
@@ -52,7 +66,11 @@ export function ModelMenu({ catalog, model, effort, running, onModel, onEffort }
 
   const models = catalog?.models ?? []
   const current = models.find((m) => m.value === model)
-  const name = current ? (current.value === 'default' ? `Default · ${version(current.description)}` : version(current.description)) : model
+  const name = current
+    ? current.value === 'default'
+      ? `Default · ${version(current.description)}`
+      : version(current.description)
+    : model
   // A typed model id is unknown to the list; offer every level and let Claude Code cap it.
   const levels = current ? current.effortLevels : ALL_LEVELS
 
@@ -65,7 +83,11 @@ export function ModelMenu({ catalog, model, effort, running, onModel, onEffort }
 
   return (
     <div className="model-menu" ref={box}>
-      <button className="mode-select model-btn" onClick={() => setOpen((o) => !o)} title={running ? `Started on ${running}` : 'Model and effort'}>
+      <button
+        className="mode-select model-btn"
+        onClick={() => setOpen((o) => !o)}
+        title={running ? `Started on ${running}` : 'Model and effort'}
+      >
         {name}
         {levels.length > 0 && <span className="muted"> · {label(effort)}</span>}
         <span className="model-caret">▾</span>
@@ -85,7 +107,9 @@ export function ModelMenu({ catalog, model, effort, running, onModel, onEffort }
                   {m.displayName}
                   <span className="model-version">{version(m.description)}</span>
                 </span>
-                <span className="model-desc">{m.description.split(' · ').slice(1).join(' · ') || m.description}</span>
+                <span className="model-desc">
+                  {m.description.split(' · ').slice(1).join(' · ') || m.description}
+                </span>
               </span>
             </button>
           ))}
@@ -101,7 +125,9 @@ export function ModelMenu({ catalog, model, effort, running, onModel, onEffort }
               Use
             </button>
           </div>
-          {!current && model && <div className="muted small pad">Using a model id from outside the list: {model}</div>}
+          {!current && model && (
+            <div className="muted small pad">Using a model id from outside the list: {model}</div>
+          )}
 
           <div className="model-section">Effort</div>
           {levels.length === 0 ? (
@@ -110,7 +136,12 @@ export function ModelMenu({ catalog, model, effort, running, onModel, onEffort }
             <>
               <div className="effort-row">
                 {(['', ...levels] as Effort[]).map((e) => (
-                  <button key={e || 'default'} className={`effort ${e === effort ? 'selected' : ''}`} title={EFFORT_HINT[e]} onClick={() => onEffort(e)}>
+                  <button
+                    key={e || 'default'}
+                    className={`effort ${e === effort ? 'selected' : ''}`}
+                    title={EFFORT_HINT[e]}
+                    onClick={() => onEffort(e)}
+                  >
                     {label(e)}
                   </button>
                 ))}
@@ -118,7 +149,9 @@ export function ModelMenu({ catalog, model, effort, running, onModel, onEffort }
               <div className="muted small pad">{EFFORT_HINT[effort]}</div>
             </>
           )}
-          <div className="model-foot muted small">Changes apply from the next message. New chats start with your last choice.</div>
+          <div className="model-foot muted small">
+            Changes apply from the next message. New chats start with your last choice.
+          </div>
         </div>
       )}
     </div>

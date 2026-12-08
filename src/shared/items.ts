@@ -78,12 +78,12 @@ export function isInjected(text: string): boolean {
  * Turn one API message (role + content) into chat rows. A tool_result becomes a
  * `tool` row carrying only the result; mergeItems folds it into its tool_use row.
  */
-export function contentToItems(role: 'user' | 'assistant', content: any): ChatItem[] {
+export function contentToItems(role: 'user' | 'assistant', content: any, uuid?: string): ChatItem[] {
   const blocks: any[] = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []
   const out: ChatItem[] = []
   if (role === 'assistant') {
     for (const b of blocks) {
-      if (b.type === 'text' && b.text?.trim()) out.push({ kind: 'text', id: uid(), text: b.text })
+      if (b.type === 'text' && b.text?.trim()) out.push({ kind: 'text', id: uid(), text: b.text, uuid })
       else if (b.type === 'tool_use') out.push({ kind: 'tool', id: b.id, name: b.name, input: b.input })
     }
     return out

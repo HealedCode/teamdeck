@@ -77,7 +77,9 @@ export function ChatPicker({ excludeSessionId, onPick, onClose }: Props): React.
       </div>
       <div className="picker-list">
         {chats === null && <div className="muted small pad">Loading chats…</div>}
-        {chats !== null && shown.length === 0 && <div className="muted small pad">No chat matches.</div>}
+        {chats !== null && shown.length === 0 && (
+          <div className="muted small pad">No chat matches.</div>
+        )}
         {shown.map((c, i) => (
           <button
             key={c.sessionId}
@@ -94,8 +96,8 @@ export function ChatPicker({ excludeSessionId, onPick, onClose }: Props): React.
         ))}
       </div>
       <div className="picker-foot muted small">
-        Claude gets the latest part of that chat with your message. In any chat you can also just ask about another chat; Claude
-        can search them on its own.
+        Claude gets the latest part of that chat with your message. In any chat you can also just
+        ask about another chat; Claude can search them on its own.
       </div>
     </div>
   )

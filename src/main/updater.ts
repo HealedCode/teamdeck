@@ -26,7 +26,8 @@ export function checkOnFocus(): void {
  * Only runs in a packaged build: a dev build has no release to compare against.
  */
 export function startUpdater(notify: (state: UpdateState) => void): void {
-  if (!app.isPackaged) return
+  // macOS installs updates only into a signed app, and the Mac build is not signed yet.
+  if (!app.isPackaged || process.platform === 'darwin') return
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.on('update-available', (info) => notify({ status: 'downloading', version: info.version }))

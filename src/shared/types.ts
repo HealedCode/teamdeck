@@ -73,7 +73,8 @@ export interface ImageAttachment {
 /** One rendered row of a conversation. */
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; images: ImageAttachment[]; refs?: string[] }
-  | { kind: 'text'; id: string; text: string }
+  /** uuid: the transcript message it came from, for forking the chat from here. */
+  | { kind: 'text'; id: string; text: string; uuid?: string }
   | {
       kind: 'tool'
       id: string
@@ -188,6 +189,14 @@ export interface DeckApi {
   closeTab(tabId: string): Promise<void>
   respondPermission(tabId: string, requestId: string, decision: PermissionDecision): Promise<void>
   setMode(tabId: string, mode: PermissionMode): Promise<void>
+  /** Stops one subagent of a tab; the chat itself keeps going. */
+  stopAgent(tabId: string, toolUseId: string): Promise<void>
+  /** Copies a chat into a new one, up to and including a message when given. */
+  forkChat(sessionId: string, dir: string, upToUuid?: string): Promise<{ sessionId: string }>
+  /** A desktop notification was clicked: bring that tab forward. */
+  onActivateTab(listener: (tabId: string) => void): () => void
+  /** process.platform, for platform-specific layout. */
+  platform: string
   /** Switches the model of a tab; the next message uses it. Empty means the default. */
   setModel(tabId: string, model: string): Promise<void>
   /** Switches the reasoning effort of a tab; '' goes back to the model's default. */

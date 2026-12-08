@@ -17,3 +17,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npx electron-vite build
+
+  # Packs the macOS app without publishing, so a change that breaks the Mac build shows up here.
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-vite build
+      - run: npx electron-builder --mac --dir --publish never

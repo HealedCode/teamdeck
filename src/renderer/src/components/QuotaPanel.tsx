@@ -1,7 +1,15 @@
 import type { AccountView, ProxyStatus } from '../../../shared/types'
 import { relativeTime } from '../util'
 
-function Bar({ label, value, reset }: { label: string; value: number | null; reset: number | null }): React.JSX.Element {
+function Bar({
+  label,
+  value,
+  reset
+}: {
+  label: string
+  value: number | null
+  reset: number | null
+}): React.JSX.Element {
   const pct = value == null ? null : Math.round(value * 100)
   const level = pct == null ? '' : pct >= 90 ? 'hot' : pct >= 60 ? 'warm' : ''
   return (
@@ -43,9 +51,11 @@ interface Props {
   /** Narrow window: shown over the chat after the Pool button is pressed. */
   floating: boolean
   onClose: () => void
+  /** Shown above the pool: the agents at work. */
+  children?: React.ReactNode
 }
 
-export function QuotaPanel({ status, floating, onClose }: Props): React.JSX.Element {
+export function QuotaPanel({ status, floating, onClose, children }: Props): React.JSX.Element {
   return (
     <aside className={`quota ${floating ? 'floating' : ''}`}>
       <div className="quota-title">
@@ -55,6 +65,7 @@ export function QuotaPanel({ status, floating, onClose }: Props): React.JSX.Elem
           ×
         </button>
       </div>
+      {children}
       {!status && <div className="muted small">Checking proxy…</div>}
       {status && !status.online && (
         <div className="notice danger">

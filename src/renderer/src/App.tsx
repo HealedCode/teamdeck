@@ -12,6 +12,7 @@ import type {
 import { ChatView } from './components/ChatView'
 import { Composer } from './components/Composer'
 import { ModelMenu } from './components/ModelMenu'
+import { ActivityPanel } from './components/ActivityPanel'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -46,7 +47,9 @@ const loadDefaultEffort = (): Effort => {
 function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(reducer, initialState)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'closed')
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => localStorage.getItem(SIDEBAR_KEY) !== 'closed'
+  )
   /** On a narrow window the pool panel is hidden and opens over the chat. */
   const [poolOpen, setPoolOpen] = useState(false)
 
@@ -98,7 +101,13 @@ function App(): React.JSX.Element {
       const mode = loadDefaultMode()
       const model = loadDefaultModel()
       const effort = loadDefaultEffort()
-      const { tabId } = await window.api.startTab({ cwd, resumeSessionId: resume?.sessionId, permissionMode: mode, model, effort })
+      const { tabId } = await window.api.startTab({
+        cwd,
+        resumeSessionId: resume?.sessionId,
+        permissionMode: mode,
+        model,
+        effort
+      })
       dispatch({
         type: 'open',
         tab: {
@@ -118,11 +127,36 @@ function App(): React.JSX.Element {
         }
       })
     } catch (err) {
-      setBanner(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err))
+      setBanner(
+        err instanceof Error
+          ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+          : String(err)
+      )
     }
   }, [])
 
   const onNewChat = (p: ProjectInfo): void => void openTab(p.path, `New · ${p.name}`)
+  useEffect(() => window.api.onActivateTab((tabId) => dispatch({ type: 'activate', tabId })), [])
+
+  /** Copies the chat (up to a message, when given) into a new tab; the original stays as it is. */
+  const forkChat = async (
+    tab: { sessionId: string | null; cwd: string; title: string },
+    upToUuid?: string
+  ): Promise<void> => {
+    if (!tab.sessionId) return
+    try {
+      const { sessionId } = await window.api.forkChat(tab.sessionId, tab.cwd, upToUuid)
+      const title = `Fork · ${tab.title.replace(/^(Fork|New) · /, '')}`
+      await openTab(tab.cwd, title, { sessionId, title, lastModified: Date.now(), cwd: tab.cwd })
+    } catch (err) {
+      setBanner(
+        err instanceof Error
+          ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+          : String(err)
+      )
+    }
+  }
+
   const onOpenSession = (p: ProjectInfo, s: SessionSummary): void => {
     const existing = state.tabs.find((t) => t.sessionId === s.sessionId)
     if (existing) dispatch({ type: 'activate', tabId: existing.id })
@@ -139,12 +173,27 @@ function App(): React.JSX.Element {
 
   return (
     <div className={`layout ${sidebarOpen ? '' : 'no-sidebar'}`}>
-      {sidebarOpen && <Sidebar onNewChat={onNewChat} onOpenSession={onOpenSession} refreshKey={refreshKey} onCollapse={toggleSidebar} />}
+      {sidebarOpen && (
+        <Sidebar
+          onNewChat={onNewChat}
+          onOpenSession={onOpenSession}
+          refreshKey={refreshKey}
+          onCollapse={toggleSidebar}
+        />
+      )}
       <main className="main">
         <div className="tabs">
           {!sidebarOpen && (
             <button className="icon-btn tabs-btn" title="Show projects" onClick={toggleSidebar}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
                 <rect x="3" y="4" width="18" height="16" rx="2" />
                 <path d="M9 4v16" />
               </svg>
@@ -171,14 +220,20 @@ function App(): React.JSX.Element {
               </button>
             </div>
           ))}
-          <button className={`pool-btn ${offline ? 'bad' : ''}`} title="Subscription pool" onClick={() => setPoolOpen((o) => !o)}>
+          <button
+            className={`pool-btn ${offline ? 'bad' : ''}`}
+            title="Subscription pool"
+            onClick={() => setPoolOpen((o) => !o)}
+          >
             <span className={`dot ${offline ? 'bad' : 'ok'}`} />
             Pool
           </button>
         </div>
         {update && (
           <div className="notice update banner">
-            {update.status === 'ready' ? `Version ${update.version} is ready.` : `Downloading version ${update.version}…`}
+            {update.status === 'ready'
+              ? `Version ${update.version} is ready.`
+              : `Downloading version ${update.version}…`}
             {update.status === 'ready' && (
               <button className="btn primary" onClick={() => window.api.installUpdate()}>
                 Restart to update
@@ -199,13 +254,45 @@ function App(): React.JSX.Element {
             <div className="chat-header">
               <span className="mono muted">{shortPath(active.cwd)}</span>
               {(() => {
-                const busy = Object.values(active.agents).filter((a) => a.status === 'running').length
+                const busy = Object.values(active.agents).filter(
+                  (a) => a.status === 'running'
+                ).length
                 return busy > 0 ? (
-                  <span className="badge agents-badge" title="Subagents Claude started that are still working">
-                    <span className="tool-dot running" /> {busy} {busy === 1 ? 'agent' : 'agents'} working
+                  <span
+                    className="badge agents-badge"
+                    title="Subagents Claude started that are still working"
+                  >
+                    <span className="tool-dot running" /> {busy} {busy === 1 ? 'agent' : 'agents'}{' '}
+                    working
                   </span>
                 ) : null
               })()}
+              <button
+                className="icon-btn fork-btn"
+                title={
+                  active.sessionId
+                    ? 'Fork: copy this chat into a new tab and continue there'
+                    : 'Send a message first'
+                }
+                disabled={!active.sessionId}
+                onClick={() => void forkChat(active)}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="6" cy="5" r="2" />
+                  <circle cx="6" cy="19" r="2" />
+                  <circle cx="18" cy="8" r="2" />
+                  <path d="M6 7v10M18 10c0 4-6 3-11 7" />
+                </svg>
+              </button>
               <ModelMenu
                 catalog={catalog}
                 model={active.modelChoice}
@@ -240,7 +327,7 @@ function App(): React.JSX.Element {
                 ))}
               </select>
             </div>
-            <ChatView tab={active} />
+            <ChatView tab={active} onFork={(uuid) => void forkChat(active, uuid)} />
             <Composer
               key={active.id}
               tabId={active.id}
@@ -248,7 +335,11 @@ function App(): React.JSX.Element {
               commands={catalog?.commands ?? []}
               running={active.status === 'running'}
               disabled={offline || active.status === 'closed' || active.status === 'error'}
-              disabledReason={offline ? 'teamclaude is offline — start it with: teamclaude server' : 'This session has ended'}
+              disabledReason={
+                offline
+                  ? 'teamclaude is offline — start it with: teamclaude server'
+                  : 'This session has ended'
+              }
             />
           </>
         ) : (
@@ -256,25 +347,35 @@ function App(): React.JSX.Element {
             <div className="welcome-title">How TeamDeck works</div>
             <ol className="steps">
               <li>
-                <strong>Pick a project on the left.</strong> A project is a folder with your code or files. Not there? Use{' '}
-                <em>Open folder…</em> at the bottom.
+                <strong>Pick a project on the left.</strong> A project is a folder with your code or
+                files. Not there? Use <em>Open folder…</em> at the bottom.
               </li>
               <li>
-                <strong>Start a new chat or open an old one.</strong> Each chat is a Claude Code conversation. Old chats from the
-                terminal show up too, and you can continue them.
+                <strong>Start a new chat or open an old one.</strong> Each chat is a Claude Code
+                conversation. Old chats from the terminal show up too, and you can continue them.
               </li>
               <li>
-                <strong>Talk to Claude.</strong> It reads and changes files only inside that project folder. The menu at the top
-                of the chat sets what it may do without asking.
+                <strong>Talk to Claude.</strong> It reads and changes files only inside that project
+                folder. The menu at the top of the chat sets what it may do without asking.
               </li>
             </ol>
             <div className="muted small">
-              Every chat runs through teamclaude (right panel), so it uses only the subscriptions in your pool.
+              Every chat runs through teamclaude (right panel), so it uses only the subscriptions in
+              your pool.
             </div>
           </div>
         )}
       </main>
-      <QuotaPanel status={proxy} floating={poolOpen} onClose={() => setPoolOpen(false)} />
+      <QuotaPanel status={proxy} floating={poolOpen} onClose={() => setPoolOpen(false)}>
+        <ActivityPanel
+          tabs={state.tabs}
+          activeTabId={state.activeTabId}
+          onOpen={(tabId) => {
+            dispatch({ type: 'activate', tabId })
+            setPoolOpen(false)
+          }}
+        />
+      </QuotaPanel>
     </div>
   )
 }

@@ -14,7 +14,14 @@ interface Props {
   disabledReason?: string
 }
 
-export function Composer({ tabId, sessionId, commands, running, disabled, disabledReason }: Props): React.JSX.Element {
+export function Composer({
+  tabId,
+  sessionId,
+  commands,
+  running,
+  disabled,
+  disabledReason
+}: Props): React.JSX.Element {
   const [text, setText] = useState('')
   const [images, setImages] = useState<ImageAttachment[]>([])
   const [refs, setRefs] = useState<ChatRef[]>([])
@@ -67,7 +74,10 @@ export function Composer({ tabId, sessionId, commands, running, disabled, disabl
       .filter((f) => !f.type.startsWith('image/'))
       .map((f) => window.api.pathForFile(f))
       .filter(Boolean)
-    if (paths.length) setText((t) => `${t}${t && !t.endsWith(' ') ? ' ' : ''}${paths.map((p) => `@"${p}"`).join(' ')} `)
+    if (paths.length)
+      setText(
+        (t) => `${t}${t && !t.endsWith(' ') ? ' ' : ''}${paths.map((p) => `@"${p}"`).join(' ')} `
+      )
   }
 
   const [capturing, setCapturing] = useState(false)
@@ -106,7 +116,9 @@ export function Composer({ tabId, sessionId, commands, running, disabled, disabl
       ? []
       : commands
           .filter((c) => c.name.toLowerCase().includes(cmdQuery.toLowerCase()))
-          .sort((a, b) => Number(!a.name.startsWith(cmdQuery)) - Number(!b.name.startsWith(cmdQuery)))
+          .sort(
+            (a, b) => Number(!a.name.startsWith(cmdQuery)) - Number(!b.name.startsWith(cmdQuery))
+          )
           .slice(0, 40)
 
   const pickCommand = (name: string): void => {
@@ -136,7 +148,10 @@ export function Composer({ tabId, sessionId, commands, running, disabled, disabl
     const value = e.target.value
     const caret = e.target.selectionStart
     // A typed "@" at the start of a word opens the chat picker instead of going into the text.
-    const typedAt = value.length === text.length + 1 && value[caret - 1] === '@' && (caret === 1 || /\s/.test(value[caret - 2]))
+    const typedAt =
+      value.length === text.length + 1 &&
+      value[caret - 1] === '@' &&
+      (caret === 1 || /\s/.test(value[caret - 2]))
     if (typedAt) {
       setText(value.slice(0, caret - 1) + value.slice(caret))
       setPicker({ at: caret - 1 })
@@ -160,7 +175,11 @@ export function Composer({ tabId, sessionId, commands, running, disabled, disabl
   }
 
   const pick = (chat: ChatListing): void => {
-    setRefs((prev) => (prev.some((r) => r.sessionId === chat.sessionId) ? prev : [...prev, { sessionId: chat.sessionId, title: chat.title, cwd: chat.cwd }]))
+    setRefs((prev) =>
+      prev.some((r) => r.sessionId === chat.sessionId)
+        ? prev
+        : [...prev, { sessionId: chat.sessionId, title: chat.title, cwd: chat.cwd }]
+    )
     const at = picker?.at ?? -1
     setPicker(null)
     focusAt(at >= 0 ? at : text.length)
@@ -231,7 +250,10 @@ export function Composer({ tabId, sessionId, commands, running, disabled, disabl
             <span key={r.sessionId} className="ref-chip" title={`${r.title}\n${r.cwd ?? ''}`}>
               <span className="ref-label">Chat:</span>
               <span className="ref-title">{r.title}</span>
-              <button title="Remove" onClick={() => setRefs(refs.filter((x) => x.sessionId !== r.sessionId))}>
+              <button
+                title="Remove"
+                onClick={() => setRefs(refs.filter((x) => x.sessionId !== r.sessionId))}
+              >
                 ×
               </button>
             </span>
@@ -258,7 +280,16 @@ export function Composer({ tabId, sessionId, commands, running, disabled, disabl
           disabled={disabled}
           onClick={() => void capture()}
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
             <circle cx="12" cy="12" r="3" />
           </svg>
@@ -271,7 +302,16 @@ export function Composer({ tabId, sessionId, commands, running, disabled, disabl
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => (picker ? closePicker() : setPicker({ at: -1 }))}
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
             <path d="M9 12h6M12 9v6" />
           </svg>

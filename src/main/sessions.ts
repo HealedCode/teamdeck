@@ -1,4 +1,4 @@
-import { query, listSessions, getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
+import { query, listSessions, getSessionMessages, forkSession } from '@anthropic-ai/claude-agent-sdk'
 import type { Query, SDKMessage, SDKUserMessage, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 import { contentToItems, mergeItems, stripAnsi, toolSummary, uid } from '../shared/items'
 import type {
@@ -151,6 +151,16 @@ class Tab {
     this.model = model
     // Before the first message there is no process yet; ensureStarted picks the model up.
     await this.q?.setModel(modelOption(model))
+  }
+
+  get cwd(): string {
+    return this.args.cwd
+  }
+
+  async stopAgent(toolUseId: string): Promise<void> {
+    for (const [taskId, agentId] of this.taskAgent) {
+      if (agentId === toolUseId) await this.q?.stopTask(taskId)
+    }
   }
 
   async setEffort(effort: Effort): Promise<void> {
@@ -361,7 +371,7 @@ class Tab {
           return
         }
         this.noteAgentCalls(msg.message?.content)
-        this.emit(this.id, { type: 'items', items: contentToItems('assistant', msg.message?.content) })
+        this.emit(this.id, { type: 'items', items: contentToItems('assistant', msg.message?.content, msg.uuid) })
         return
       case 'user': {
         if (msg.parent_tool_use_id) {
@@ -432,6 +442,15 @@ export class SessionManager {
     return this.require(tabId).setEffort(effort)
   }
 
+  stopAgent(tabId: string, toolUseId: string): Promise<void> {
+    return this.require(tabId).stopAgent(toolUseId)
+  }
+
+  /** The project folder of an open tab. */
+  cwdOf(tabId: string): string | null {
+    return this.tabs.get(tabId)?.cwd ?? null
+  }
+
   close(tabId: string): void {
     this.tabs.get(tabId)?.close()
     this.tabs.delete(tabId)
@@ -458,6 +477,10 @@ export async function summaries(dir: string, all = false): Promise<SessionSummar
   }))
 }
 
+export async function fork(sessionId: string, dir: string, upToUuid?: string): Promise<{ sessionId: string }> {
+  return forkSession(sessionId, { dir, upToMessageId: upToUuid })
+}
+
 export async function history(sessionId: string, dir: string): Promise<ChatItem[]> {
   const messages = await getSessionMessages(sessionId, { dir })
   let items: ChatItem[] = []
@@ -465,7 +488,7 @@ export async function history(sessionId: string, dir: string): Promise<ChatItem[
     if (m.parent_tool_use_id) continue
     const raw = m.message as any
     if (m.type !== 'user' && m.type !== 'assistant') continue
-    items = mergeItems(items, contentToItems(m.type, raw?.content))
+    items = mergeItems(items, contentToItems(m.type, raw?.content, m.uuid))
   }
   return items
 }

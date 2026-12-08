@@ -28,8 +28,14 @@ nsis:
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
+  # Not signed with an Apple Developer ID yet: the first launch needs right-click → Open.
+  identity: null
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: arm64
 dmg:
-  artifactName: teamdeck-${version}.${ext}
+  artifactName: teamdeck-${version}-mac-arm64.${ext}
 linux:
   target:
     - AppImage

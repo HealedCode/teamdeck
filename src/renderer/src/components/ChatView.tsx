@@ -7,10 +7,69 @@ import { imageSrc, toolSummary } from '../util'
 import { AgentCard } from './AgentCard'
 
 const md = (text: string): React.JSX.Element => (
-  <Markdown remarkPlugins={[remarkGfm]} components={{ a: (p) => <a {...p} target="_blank" rel="noreferrer" /> }}>
+  <Markdown
+    remarkPlugins={[remarkGfm]}
+    components={{ a: (p) => <a {...p} target="_blank" rel="noreferrer" /> }}
+  >
     {text}
   </Markdown>
 )
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+const DIFF_LINES = 400
+
+/** One removed/added block: the old text in red, the new text in green. */
+function DiffBlock({ before, after }: { before: string; after: string }): React.JSX.Element {
+  const del = before ? before.replace(/\n$/, '').split('\n') : []
+  const add = after ? after.replace(/\n$/, '').split('\n') : []
+  const cut = del.length + add.length > DIFF_LINES
+  return (
+    <pre className="diff">
+      {del.slice(0, DIFF_LINES / 2).map((l, i) => (
+        <div key={`d${i}`} className="diff-del">
+          - {l}
+        </div>
+      ))}
+      {add.slice(0, DIFF_LINES / 2).map((l, i) => (
+        <div key={`a${i}`} className="diff-add">
+          + {l}
+        </div>
+      ))}
+      {cut && <div className="diff-more">… longer than {DIFF_LINES} lines, cut here</div>}
+    </pre>
+  )
+}
+
+/** Edit, MultiEdit and Write as a diff with the file name; null for other tools. */
+function editDiff(name: string, input: any): React.JSX.Element | null {
+  if (!input || typeof input !== 'object' || typeof input.file_path !== 'string') return null
+  if (name === 'Edit' && typeof input.old_string === 'string')
+    return (
+      <>
+        <DiffBlock before={input.old_string} after={input.new_string ?? ''} />
+      </>
+    )
+  if (name === 'MultiEdit' && Array.isArray(input.edits))
+    return (
+      <>
+        {input.edits.map((e: any, i: number) => (
+          <DiffBlock
+            key={i}
+            before={String(e.old_string ?? '')}
+            after={String(e.new_string ?? '')}
+          />
+        ))}
+      </>
+    )
+  if (name === 'Write' && typeof input.content === 'string')
+    return (
+      <>
+        <DiffBlock before="" after={input.content} />
+      </>
+    )
+  return null
+}
 
 function ToolCard({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -25,8 +84,12 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }): Reac
       </button>
       {open && (
         <div className="tool-body">
-          <div className="tool-label">Input</div>
-          <pre>{JSON.stringify(item.input, null, 2)}</pre>
+          {editDiff(item.name, item.input) ?? (
+            <>
+              <div className="tool-label">Input</div>
+              <pre>{JSON.stringify(item.input, null, 2)}</pre>
+            </>
+          )}
           {item.result !== undefined && (
             <>
               <div className="tool-label">{item.isError ? 'Error' : 'Result'}</div>
@@ -42,11 +105,16 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }): Reac
 function Row({
   item,
   onZoom,
-  agents
+  agents,
+  tabId,
+  onFork
 }: {
   item: ChatItem
   onZoom: (src: string) => void
   agents: Record<string, AgentInfo>
+  tabId: string
+  /** Absent while Claude works: a fork mid-turn would copy a half-written answer. */
+  onFork?: (uuid: string) => void
 }): React.JSX.Element | null {
   switch (item.kind) {
     case 'user':
@@ -73,14 +141,32 @@ function Row({
         </div>
       )
     case 'text':
-      return <div className="msg assistant markdown">{md(item.text)}</div>
+      return (
+        <div className="msg assistant markdown">
+          {md(item.text)}
+          {item.uuid && onFork && (
+            <button
+              className="msg-action"
+              title="Fork from here: a new tab with the chat up to this answer"
+              onClick={() => onFork(item.uuid!)}
+            >
+              Fork from here
+            </button>
+          )}
+        </div>
+      )
     case 'tool':
-      return agents[item.id] ? <AgentCard item={item} agent={agents[item.id]} /> : <ToolCard item={item} />
+      return agents[item.id] ? (
+        <AgentCard item={item} agent={agents[item.id]} tabId={tabId} />
+      ) : (
+        <ToolCard item={item} />
+      )
     case 'result':
       return (
         <div className={`turn-end ${item.ok ? '' : 'bad'}`}>
           <span>
-            {item.ok ? 'Done' : 'Stopped'} · {(item.durationMs / 1000).toFixed(1)}s · {item.turns} turns
+            {item.ok ? 'Done' : 'Stopped'} · {(item.durationMs / 1000).toFixed(1)}s · {item.turns}{' '}
+            turns
           </span>
           {item.text && <span className="turn-end-text">{item.text}</span>}
         </div>
@@ -111,7 +197,10 @@ function PermissionCard({ tabId, p }: { tabId: string; p: PermissionRequest }): 
         <pre>{JSON.stringify(p.input, null, 2)}</pre>
       </details>
       <div className="permission-actions">
-        <button className="btn" onClick={() => window.api.respondPermission(tabId, p.requestId, 'deny')}>
+        <button
+          className="btn"
+          onClick={() => window.api.respondPermission(tabId, p.requestId, 'deny')}
+        >
           Deny
         </button>
         {p.canAlwaysAllow && (
@@ -123,7 +212,10 @@ function PermissionCard({ tabId, p }: { tabId: string; p: PermissionRequest }): 
             Always allow
           </button>
         )}
-        <button className="btn primary" onClick={() => window.api.respondPermission(tabId, p.requestId, 'allow')}>
+        <button
+          className="btn primary"
+          onClick={() => window.api.respondPermission(tabId, p.requestId, 'allow')}
+        >
           Allow
         </button>
       </div>
@@ -131,7 +223,13 @@ function PermissionCard({ tabId, p }: { tabId: string; p: PermissionRequest }): 
   )
 }
 
-export function ChatView({ tab }: { tab: TabState }): React.JSX.Element {
+export function ChatView({
+  tab,
+  onFork
+}: {
+  tab: TabState
+  onFork: (uuid: string) => void
+}): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [zoom, setZoom] = useState<string | null>(null)
@@ -160,7 +258,14 @@ export function ChatView({ tab }: { tab: TabState }): React.JSX.Element {
           </div>
         )}
         {tab.items.map((item) => (
-          <Row key={item.id} item={item} onZoom={setZoom} agents={tab.agents} />
+          <Row
+            key={item.id}
+            item={item}
+            onZoom={setZoom}
+            agents={tab.agents}
+            tabId={tab.id}
+            onFork={tab.status === 'running' ? undefined : onFork}
+          />
         ))}
         {tab.draft && <div className="msg assistant markdown streaming">{md(tab.draft)}</div>}
         {tab.status === 'running' && !tab.draft && tab.permissions.length === 0 && (

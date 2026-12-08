@@ -24,6 +24,14 @@ const api: DeckApi = {
   closeTab: (tabId) => ipcRenderer.invoke('tab:close', tabId),
   respondPermission: (tabId, requestId, decision) => ipcRenderer.invoke('tab:permission', tabId, requestId, decision),
   setMode: (tabId, mode) => ipcRenderer.invoke('tab:mode', tabId, mode),
+  stopAgent: (tabId, toolUseId) => ipcRenderer.invoke('tab:stop-agent', tabId, toolUseId),
+  forkChat: (sessionId, dir, upToUuid) => ipcRenderer.invoke('sessions:fork', sessionId, dir, upToUuid),
+  onActivateTab: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, tabId: string): void => listener(tabId)
+    ipcRenderer.on('tab:activate', handler)
+    return () => ipcRenderer.removeListener('tab:activate', handler)
+  },
+  platform: process.platform,
   setModel: (tabId, model) => ipcRenderer.invoke('tab:model', tabId, model),
   setEffort: (tabId, effort) => ipcRenderer.invoke('tab:effort', tabId, effort),
   getCatalog: () => ipcRenderer.invoke('catalog:get'),

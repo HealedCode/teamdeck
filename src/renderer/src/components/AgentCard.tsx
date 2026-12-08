@@ -45,10 +45,12 @@ function useElapsed(running: boolean, reported: number): number {
 /** A subagent, like Claude Code shows it: what it is for, what it is doing now, and its steps. */
 export function AgentCard({
   item,
-  agent
+  agent,
+  tabId
 }: {
   item: Extract<ChatItem, { kind: 'tool' }>
   agent: AgentInfo
+  tabId: string
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const running = agent.status === 'running'
@@ -68,6 +70,15 @@ export function AgentCard({
         </span>
         <span className="chevron">{open ? '▾' : '▸'}</span>
       </button>
+      {running && (
+        <button
+          className="agent-stop"
+          title="Stop this agent; the chat keeps going"
+          onClick={() => void window.api.stopAgent(tabId, item.id)}
+        >
+          Stop
+        </button>
+      )}
       {agent.activity && !open && (
         <div className={`agent-activity ${running ? 'live' : ''}`} title={agent.activity}>
           {running ? '↳ ' : ''}
