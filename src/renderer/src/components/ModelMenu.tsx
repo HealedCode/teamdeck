@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Catalog, Effort, EffortLevel } from '../../../shared/types'
+import { ChevronDown } from './Icons'
 
 const ALL_LEVELS: EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
@@ -82,15 +83,20 @@ export function ModelMenu({
   }
 
   return (
-    <div className="model-menu" ref={box}>
+    <div className={`model-menu mode-menu ${open ? 'open' : ''}`} ref={box}>
       <button
-        className="mode-select model-btn"
+        type="button"
+        className="select-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         title={running ? `Started on ${running}` : 'Model and effort'}
       >
-        {name}
-        {levels.length > 0 && <span className="muted"> · {label(effort)}</span>}
-        <span className="model-caret">▾</span>
+        <span className="select-value">
+          {name}
+          {levels.length > 0 && <span className="muted"> · {label(effort)}</span>}
+        </span>
+        <ChevronDown size={14} className="select-chevron" />
       </button>
       {open && (
         <div className="model-pop">

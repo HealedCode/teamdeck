@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, Notification } from 'electron'
+import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification } from 'electron'
 import { basename, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -171,13 +171,16 @@ function createWindow(): void {
   mainWindow.on('ready-to-show', () => mainWindow?.show())
   // Zoom (U7): Ctrl +, Ctrl −, Ctrl 0 and Ctrl+wheel; the level survives a restart.
   const setZoom = (factor: number): void => {
-    const z = Math.min(2, Math.max(0.6, Math.round(factor * 10) / 10))
+    const z = Math.min(1.5, Math.max(0.8, Math.round(factor * 10) / 10))
     mainWindow?.webContents.setZoomFactor(z)
     setSettings({ zoom: z })
   }
-  mainWindow.webContents.on('did-finish-load', () =>
-    mainWindow?.webContents.setZoomFactor(getSettings().zoom || 1)
-  )
+  mainWindow.webContents.on('did-finish-load', () => {
+    const saved = getSettings().zoom || 1
+    mainWindow?.webContents.setZoomFactor(Math.min(1.5, Math.max(0.8, saved)))
+    // No pinch zoom either: only the app's own steps.
+    void mainWindow?.webContents.setVisualZoomLevelLimits(1, 1)
+  })
   // The keys come from the window (its shortcut handler), so they also work in tests.
   zoomBy = (step) => {
     const current = mainWindow?.webContents.getZoomFactor() ?? 1
@@ -387,6 +390,7 @@ const tabsFile = (): string => join(app.getPath('userData'), 'tabs.json')
 captureMainLogs()
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null)
   // Must match electron-builder's appId: Windows ties notifications to the Start menu shortcut's id.
   electronApp.setAppUserModelId('dev.teamdeck.app')
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
