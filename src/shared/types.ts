@@ -98,7 +98,15 @@ export interface ImageAttachment {
 
 /** One rendered row of a conversation. */
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; images: ImageAttachment[]; refs?: string[] }
+  | {
+      kind: 'user'
+      id: string
+      text: string
+      images: ImageAttachment[]
+      refs?: string[]
+      /** Sent while Claude worked: read mid-turn ("next") or after the turn ("later"). */
+      delivery?: Delivery
+    }
   /** uuid: the transcript message it came from, for forking the chat from here. */
   | { kind: 'text'; id: string; text: string; uuid?: string }
   | {
@@ -113,6 +121,9 @@ export type ChatItem =
   | { kind: 'error'; id: string; text: string }
   /** Output of a slash command, or a note from Claude Code such as "conversation compacted". */
   | { kind: 'notice'; id: string; text: string; tone: NoticeTone; title?: string }
+
+/** When a message sent during a turn reaches Claude: mid-turn, or after the turn. */
+export type Delivery = 'next' | 'later'
 
 export type NoticeTone = 'command' | 'info' | 'warning'
 
@@ -156,6 +167,9 @@ export interface MainSettings {
   autoTrashDays: number
   /** Sidebar: chats grouped by project, or all chats by time. */
   sidebarView: 'projects' | 'recent'
+  /** The pool panel on the right; closed, it is a small indicator in the tab row. */
+  poolPanelOpen: boolean
+  theme: 'system' | 'dark' | 'light'
 }
 
 /** An open tab, kept so it comes back after a restart. Only tabs with a session are kept. */
@@ -185,6 +199,12 @@ export type TabEvent =
   | { type: 'permission'; request: PermissionRequest }
   | { type: 'permission-resolved'; requestId: string }
   | { type: 'agent'; toolUseId: string; patch: AgentPatch }
+  /** Claude Code changed the permission mode itself, e.g. after plan approval or Shift+Tab in a hook. */
+  | { type: 'mode'; mode: PermissionMode }
+  /** How full the context window is, after each turn. */
+  | { type: 'context'; percentage: number; used: number; max: number }
+  /** What Claude does right now, for the status line while it works; null when it only thinks. */
+  | { type: 'activity'; text: string | null }
 
 export type TabStatus = 'idle' | 'running' | 'error' | 'closed'
 
@@ -255,11 +275,18 @@ export interface DeckApi {
   listSessions(dir: string): Promise<SessionSummary[]>
   /** Sidebar search over every project: titles only, or the message text too. */
   searchChats(query: string, inMessages: boolean, includeHidden?: boolean): Promise<ChatHit[]>
-  history(sessionId: string, dir: string): Promise<ChatItem[]>
+  /** A saved chat: the newest messages, with a "load earlier" marker first when cut; all = everything. */
+  history(sessionId: string, dir: string, all?: boolean): Promise<ChatItem[]>
   /** Chats from every project, newest first, for the @ picker. */
   listAllChats(): Promise<ChatListing[]>
   startTab(args: StartTabArgs): Promise<{ tabId: string }>
-  send(tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void>
+  send(
+    tabId: string,
+    text: string,
+    images: ImageAttachment[],
+    refs: ChatRef[],
+    delivery?: Delivery
+  ): Promise<void>
   interrupt(tabId: string): Promise<void>
   closeTab(tabId: string): Promise<void>
   respondPermission(
@@ -290,6 +317,8 @@ export interface DeckApi {
   /** Claude Code's own cleanupPeriodDays from ~/.claude/settings.json; null = not set. */
   getClaudeCleanup(): Promise<number | null>
   setClaudeCleanup(days: number | null): Promise<void>
+  /** The window frame follows the app's light or dark look. */
+  setWindowTheme(theme: 'dark' | 'light'): void
   /** Opens a folder in Explorer. */
   showFolder(path: string): Promise<void>
   copyText(text: string): void

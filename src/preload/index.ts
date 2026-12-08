@@ -17,10 +17,11 @@ const api: DeckApi = {
   listSessions: (dir) => ipcRenderer.invoke('sessions:list', dir),
   searchChats: (query, inMessages, includeHidden) =>
     ipcRenderer.invoke('chats:search', query, inMessages, includeHidden),
-  history: (sessionId, dir) => ipcRenderer.invoke('sessions:history', sessionId, dir),
+  history: (sessionId, dir, all) => ipcRenderer.invoke('sessions:history', sessionId, dir, all),
   listAllChats: () => ipcRenderer.invoke('chats:all'),
   startTab: (args) => ipcRenderer.invoke('tab:start', args),
-  send: (tabId, text, images, refs) => ipcRenderer.invoke('tab:send', tabId, text, images, refs),
+  send: (tabId, text, images, refs, delivery) =>
+    ipcRenderer.invoke('tab:send', tabId, text, images, refs, delivery),
   interrupt: (tabId) => ipcRenderer.invoke('tab:interrupt', tabId),
   closeTab: (tabId) => ipcRenderer.invoke('tab:close', tabId),
   respondPermission: (tabId, requestId, decision, reply) =>
@@ -45,6 +46,7 @@ const api: DeckApi = {
   getClaudeCleanup: () => ipcRenderer.invoke('claude:cleanup:get'),
   setClaudeCleanup: (days) => ipcRenderer.invoke('claude:cleanup:set', days),
   showFolder: (path) => ipcRenderer.invoke('folder:show', path),
+  setWindowTheme: (theme) => ipcRenderer.send('window:theme', theme),
   copyText: (text) => ipcRenderer.send('clipboard:write', text),
   onChatsChanged: (listener) => {
     const handler = (): void => listener()

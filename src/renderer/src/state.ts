@@ -29,6 +29,12 @@ export interface TabState {
   agents: Record<string, AgentInfo>
   /** Unsent message in this tab's composer. */
   composer: ComposerDraft
+  /** When the current turn started; null when idle. */
+  runningSince: number | null
+  /** What Claude does now (the last tool it started), for the status line. */
+  activity: string | null
+  /** How full the context is after the last turn. */
+  context: { percentage: number; used: number; max: number } | null
 }
 
 const MAX_AGENT_STEPS = 300
@@ -74,6 +80,7 @@ export type Action =
   | { type: 'activate'; tabId: string }
   | { type: 'rename'; tabId: string; title: string }
   | { type: 'composer'; tabId: string; draft: ComposerDraft }
+  | { type: 'replaceItems'; tabId: string; items: ChatItem[] }
   | { type: 'mode'; tabId: string; mode: PermissionMode }
   | { type: 'model'; tabId: string; model: string }
   | { type: 'effort'; tabId: string; effort: Effort }
@@ -87,12 +94,27 @@ function applyEvent(tab: TabState, event: TabEvent): TabState {
       return { ...tab, items: mergeItems(tab.items, event.items) }
     case 'draft':
       return { ...tab, draft: event.text }
-    case 'status':
-      return { ...tab, status: event.status, draft: event.status === 'running' ? tab.draft : '' }
+    case 'status': {
+      const running = event.status === 'running'
+      return {
+        ...tab,
+        status: event.status,
+        draft: running ? tab.draft : '',
+        runningSince: running ? (tab.runningSince ?? Date.now()) : null,
+        activity: running ? tab.activity : null
+      }
+    }
     case 'session':
       return { ...tab, sessionId: event.sessionId, model: event.model ?? tab.model }
     case 'permission':
       return { ...tab, permissions: [...tab.permissions, event.request] }
+    // 1.3 events, wired into the UI next: kept so the tab state stays valid meanwhile.
+    case 'mode':
+      return { ...tab, mode: event.mode }
+    case 'context':
+      return { ...tab, context: { percentage: event.percentage, used: event.used, max: event.max } }
+    case 'activity':
+      return { ...tab, activity: event.text }
     case 'agent':
       return {
         ...tab,
@@ -119,6 +141,11 @@ export function reducer(state: DeckState, action: Action): DeckState {
           : state.activeTabId
       return { tabs, activeTabId }
     }
+    case 'replaceItems':
+      return {
+        ...state,
+        tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, items: action.items } : t))
+      }
     case 'composer':
       return {
         ...state,

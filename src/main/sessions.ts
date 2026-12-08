@@ -18,6 +18,7 @@ import type {
   AgentStep,
   ChatItem,
   ChatRef,
+  Delivery,
   Effort,
   ImageAttachment,
   PermissionDecision,
@@ -163,11 +164,16 @@ class Tab {
   /** True once this tab has started Claude Code; used by the "open elsewhere" check. */
   started = false
 
-  async send(text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void> {
+  async send(
+    text: string,
+    images: ImageAttachment[],
+    refs: ChatRef[],
+    delivery?: Delivery
+  ): Promise<void> {
     this.lastCommand = /^\/\S+/.exec(text.trim())?.[0] ?? null
     this.emit(this.id, {
       type: 'items',
-      items: [{ kind: 'user', id: uid(), text, images, refs: refs.map((r) => r.title) }]
+      items: [{ kind: 'user', id: uid(), text, images, refs: refs.map((r) => r.title), delivery }]
     })
     this.emit(this.id, { type: 'status', status: 'running' })
     const content: any[] = images.map((img) => ({
@@ -176,7 +182,13 @@ class Tab {
     }))
     for (const ref of refs) content.push({ type: 'text', text: await attachedChatBlock(ref) })
     if (text.trim()) content.push({ type: 'text', text })
-    this.queue.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null })
+    // While Claude works, "next" reaches it mid-turn (as typing in Claude Code does), "later" after the turn.
+    this.queue.push({
+      type: 'user',
+      message: { role: 'user', content },
+      parent_tool_use_id: null,
+      ...(delivery ? { priority: delivery } : {})
+    })
     this.ensureStarted()
     this.wake?.()
   }
@@ -409,9 +421,38 @@ class Tab {
     this.emit(this.id, { type: 'items', items: [{ kind: 'notice', id: uid(), text, tone, title }] })
   }
 
+  private draftTimer: ReturnType<typeof setTimeout> | null = null
+
   private setDraft(text: string): void {
     this.draft = text
-    this.emit(this.id, { type: 'draft', text })
+    // An empty draft (a block ended) goes at once; growing text is batched.
+    if (!text) {
+      if (this.draftTimer) clearTimeout(this.draftTimer)
+      this.draftTimer = null
+      this.emit(this.id, { type: 'draft', text })
+      return
+    }
+    if (this.draftTimer) return
+    this.draftTimer = setTimeout(() => {
+      this.draftTimer = null
+      this.emit(this.id, { type: 'draft', text: this.draft })
+    }, 50)
+  }
+
+  /** After a turn: how full the context is (F4). Answered from the last usage, no extra API call. */
+  private async reportContext(): Promise<void> {
+    try {
+      const usage = await this.q?.getContextUsage({ detail: 'summary' })
+      if (usage)
+        this.emit(this.id, {
+          type: 'context',
+          percentage: Math.round(usage.percentage),
+          used: usage.totalTokens,
+          max: usage.maxTokens
+        })
+    } catch {
+      // Older Claude Code or a closed process: no number this turn.
+    }
   }
 
   private handle(m: SDKMessage): void {
@@ -434,6 +475,13 @@ class Tab {
             `Conversation compacted${m.trigger === 'auto' ? ' automatically' : ''}${sizes}. Claude keeps a summary of the earlier part.`,
             'info'
           )
+        } else if (
+          msg.subtype === 'status' &&
+          msg.permissionMode &&
+          msg.permissionMode !== this.mode
+        ) {
+          this.mode = msg.permissionMode
+          this.emit(this.id, { type: 'mode', mode: msg.permissionMode })
         } else if (msg.subtype === 'informational' && msg.level !== 'info' && msg.content) {
           this.notice(stripAnsi(String(msg.content)), msg.level === 'warning' ? 'warning' : 'info')
         } else if (typeof msg.subtype === 'string' && msg.subtype.startsWith('task_')) {
@@ -487,6 +535,14 @@ class Tab {
           type: 'items',
           items: contentToItems('assistant', msg.message?.content, msg.uuid)
         })
+        {
+          const blocks = Array.isArray(msg.message?.content) ? msg.message.content : []
+          const tool = [...blocks].reverse().find((b: any) => b?.type === 'tool_use')
+          this.emit(this.id, {
+            type: 'activity',
+            text: tool ? `${tool.name}: ${toolSummary(tool.name, tool.input)}` : null
+          })
+        }
         return
       case 'user': {
         if (msg.parent_tool_use_id) {
@@ -532,6 +588,8 @@ class Tab {
           ]
         })
         this.emit(this.id, { type: 'status', status: 'idle' })
+        this.emit(this.id, { type: 'activity', text: null })
+        void this.reportContext()
         return
       }
     }
@@ -580,8 +638,14 @@ export class SessionManager {
     return id
   }
 
-  send(tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]): Promise<void> {
-    return this.require(tabId).send(text, images, refs)
+  send(
+    tabId: string,
+    text: string,
+    images: ImageAttachment[],
+    refs: ChatRef[],
+    delivery?: Delivery
+  ): Promise<void> {
+    return this.require(tabId).send(text, images, refs, delivery)
   }
 
   interrupt(tabId: string): Promise<void> {
@@ -657,7 +721,11 @@ export async function fork(
   return forkSession(sessionId, { dir, upToMessageId: upToUuid })
 }
 
-export async function history(sessionId: string, dir: string): Promise<ChatItem[]> {
+/** Rows a saved chat opens with; older ones come on request, so long chats open quickly (PF4). */
+const HISTORY_TAIL = 300
+export const LOAD_EARLIER_ID = 'load-earlier'
+
+export async function history(sessionId: string, dir: string, all = false): Promise<ChatItem[]> {
   const messages = await getSessionMessages(sessionId, { dir })
   let items: ChatItem[] = []
   for (const m of messages) {
@@ -666,5 +734,15 @@ export async function history(sessionId: string, dir: string): Promise<ChatItem[
     if (m.type !== 'user' && m.type !== 'assistant') continue
     items = mergeItems(items, contentToItems(m.type, raw?.content, m.uuid))
   }
-  return items
+  if (all || items.length <= HISTORY_TAIL) return items
+  const hidden = items.length - HISTORY_TAIL
+  return [
+    {
+      kind: 'notice',
+      id: LOAD_EARLIER_ID,
+      tone: 'info',
+      text: `${hidden} earlier rows are not shown`
+    },
+    ...items.slice(-HISTORY_TAIL)
+  ]
 }

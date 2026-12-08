@@ -4,6 +4,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type {
   ChatRef,
+  Delivery,
   Effort,
   ImageAttachment,
   PermissionDecision,
@@ -209,8 +210,8 @@ function registerIpc(): void {
     (_e, query: string, inMessages: boolean, includeHidden?: boolean) =>
       searchChats(query, inMessages, includeHidden)
   )
-  ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string) =>
-    history(sessionId, dir)
+  ipcMain.handle('sessions:history', (_e, sessionId: string, dir: string, all?: boolean) =>
+    history(sessionId, dir, all)
   )
   ipcMain.handle('chats:all', () => listChats())
   ipcMain.handle('tab:start', async (_e, args: StartTabArgs) => {
@@ -224,8 +225,14 @@ function registerIpc(): void {
   })
   ipcMain.handle(
     'tab:send',
-    (_e, tabId: string, text: string, images: ImageAttachment[], refs: ChatRef[]) =>
-      sessions.send(tabId, text, images, refs ?? [])
+    (
+      _e,
+      tabId: string,
+      text: string,
+      images: ImageAttachment[],
+      refs: ChatRef[],
+      delivery?: Delivery
+    ) => sessions.send(tabId, text, images, refs ?? [], delivery)
   )
   ipcMain.handle('tab:interrupt', (_e, tabId: string) => sessions.interrupt(tabId))
   ipcMain.handle('tab:close', (_e, tabId: string) => {
@@ -264,6 +271,15 @@ function registerIpc(): void {
   ipcMain.handle('claude:cleanup:set', (_e, days: number | null) => setClaudeCleanup(days))
   ipcMain.handle('folder:show', (_e, path: string) => shell.openPath(path))
   ipcMain.on('clipboard:write', (_e, text: string) => clipboard.writeText(String(text)))
+  // The Windows title-bar buttons are drawn by the system: their colours follow the theme here.
+  ipcMain.on('window:theme', (_e, theme: 'dark' | 'light') => {
+    if (process.platform === 'darwin' || !mainWindow) return
+    mainWindow.setTitleBarOverlay(
+      theme === 'light'
+        ? { color: '#f3f1ee', symbolColor: '#5b5f66' }
+        : { color: '#1a1d22', symbolColor: '#8b929c' }
+    )
+  })
   ipcMain.handle('chats:move', async (_e, sessionId: string, fromDir: string, toDir: string) => {
     if (sessions.isOpen(sessionId)) throw new Error('Close this chat first.')
     await moveChat(sessionId, fromDir, toDir)

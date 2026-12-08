@@ -19,7 +19,9 @@ const DEFAULTS: MainSettings = {
   sidebarOpen: true,
   autoArchiveDays: 0,
   autoTrashDays: 0,
-  sidebarView: 'projects'
+  sidebarView: 'projects',
+  poolPanelOpen: true,
+  theme: 'system'
 }
 
 /** Bypass never becomes the default for new chats: one slip would run every new chat unchecked. */

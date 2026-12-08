@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Catalog, ChatListing, ChatRef, ImageAttachment } from '../../../shared/types'
+import type {
+  Catalog,
+  ChatListing,
+  ChatRef,
+  Delivery,
+  ImageAttachment
+} from '../../../shared/types'
 import { imageSrc, toAttachment } from '../util'
 import { ChatPicker } from './ChatPicker'
+import { QueueIcon, SendIcon, StopIcon } from './Icons'
 
 interface Props {
   tabId: string
@@ -163,17 +170,19 @@ export function Composer({
 
   const empty = !text.trim() && images.length === 0 && refs.length === 0
 
-  const sendNow = (): void => {
-    window.api.send(tabId, text, images, refs).catch((err) => setError(String(err)))
+  const sendNow = (delivery?: Delivery): void => {
+    // While Claude works the message goes in at once ("next": read mid-turn) or after the turn ("later").
+    const when = running ? (delivery ?? 'next') : undefined
+    window.api.send(tabId, text, images, refs, when).catch((err) => setError(String(err)))
     setText('')
     setImages([])
     setRefs([])
     setElsewhere(false)
   }
 
-  const send = (): void => {
-    if (disabled || running || empty) return
-    if (checkedElsewhere.current) return sendNow()
+  const send = (delivery?: Delivery): void => {
+    if (disabled || empty) return
+    if (running || checkedElsewhere.current) return sendNow(delivery)
     checkedElsewhere.current = true
     window.api
       .chatOpenElsewhere(tabId)
@@ -339,7 +348,7 @@ export function Composer({
             >
               Make a copy
             </button>
-            <button className="btn primary" onClick={sendNow}>
+            <button className="btn primary" onClick={() => sendNow()}>
               Continue here
             </button>
           </span>
@@ -396,7 +405,7 @@ export function Composer({
             disabled
               ? disabledReason
               : running
-                ? 'Claude is working… Esc to stop'
+                ? 'Claude is working · Enter sends now, the clock queues for after, Esc stops'
                 : stopped
                   ? 'The session stopped — your next message starts it again'
                   : 'Message Claude  ·  / commands  ·  @ another chat  ·  Ctrl+V image'
@@ -406,13 +415,33 @@ export function Composer({
           onPaste={onPaste}
           onKeyDown={onKeyDown}
         />
-        {running ? (
-          <button className="btn danger" onClick={() => window.api.interrupt(tabId)}>
-            Stop
+        {running && (
+          <button
+            className="round-btn stop"
+            title="Stop Claude (Esc)"
+            onClick={() => window.api.interrupt(tabId)}
+          >
+            <StopIcon size={16} />
           </button>
-        ) : (
-          <button className="btn primary" disabled={disabled || empty} onClick={send}>
-            Send
+        )}
+        {running && !empty && (
+          <button
+            className="round-btn ghost"
+            title="Queue: send after this turn"
+            disabled={disabled}
+            onClick={() => send('later')}
+          >
+            <QueueIcon size={16} />
+          </button>
+        )}
+        {(!running || !empty) && (
+          <button
+            className="round-btn send"
+            title={running ? 'Send now: Claude reads it during this turn (Enter)' : 'Send (Enter)'}
+            disabled={disabled || empty}
+            onClick={() => send()}
+          >
+            <SendIcon size={16} />
           </button>
         )}
       </div>

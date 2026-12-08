@@ -130,6 +130,38 @@ export function SettingsDialog({
           Applies to chats you open or start after the change.
         </div>
 
+        <div className="dialog-section">Look</div>
+        <label className="setting">
+          <span>Theme</span>
+          <select
+            value={settings?.theme ?? 'system'}
+            disabled={!settings}
+            onChange={(e) => onChange({ theme: e.target.value as MainSettings['theme'] })}
+          >
+            <option value="system">Same as Windows</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+
+        <div className="dialog-section">Keyboard</div>
+        <div className="shortcuts">
+          {[
+            ['Ctrl K', 'Search chats'],
+            ['Ctrl T', 'New chat in this project'],
+            ['Ctrl W', 'Close the tab'],
+            ['Ctrl Tab', 'Next tab (Shift: previous)'],
+            ['Ctrl 1…9', 'Go to tab'],
+            ['Ctrl Shift T', 'Reopen the closed tab'],
+            ['Ctrl Shift S', 'Snip the screen into the message'],
+            ['Esc', 'Stop Claude']
+          ].map(([k, label]) => (
+            <span key={k} className="shortcut">
+              <kbd>{k}</kbd> {label}
+            </span>
+          ))}
+        </div>
+
         <div className="dialog-section">Notifications</div>
         <label className="setting toggle">
           <span>

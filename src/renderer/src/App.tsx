@@ -19,6 +19,7 @@ import { ActivityPanel } from './components/ActivityPanel'
 import { Welcome } from './components/Welcome'
 import { SettingsDialog } from './components/SettingsDialog'
 import { StorageDialog } from './components/StorageDialog'
+import { AgentIcon } from './components/Icons'
 import { QuotaPanel } from './components/QuotaPanel'
 import { Sidebar } from './components/Sidebar'
 import { initialState, reducer } from './state'
@@ -97,6 +98,7 @@ function App(): React.JSX.Element {
   const restored = useRef(false)
   /** On a narrow window the pool panel is hidden and opens over the chat. */
   const [poolOpen, setPoolOpen] = useState(false)
+  const [agentsOpen, setAgentsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [storageOpen, setStorageOpen] = useState(false)
   /** A line about something done on its own, e.g. auto-archive. */
@@ -209,7 +211,10 @@ function App(): React.JSX.Element {
             modelChoice: model,
             effortChoice: effort,
             agents: {},
-            composer: choices?.draft ?? EMPTY_DRAFT
+            composer: choices?.draft ?? EMPTY_DRAFT,
+            runningSince: null,
+            activity: null,
+            context: null
           }
         })
         return tabId
@@ -349,6 +354,60 @@ function App(): React.JSX.Element {
         : undefined
     )
   }
+  // Tab shortcuts (U4): Ctrl+T new chat in this project, Ctrl+W close, Ctrl+Tab cycle, Ctrl+1…9.
+  const shortcut = (e: KeyboardEvent): boolean => {
+    if (!e.ctrlKey || e.altKey) return false
+    const tabs = state.tabs
+    const at = tabs.findIndex((t) => t.id === state.activeTabId)
+    if (e.code === 'KeyT' && !e.shiftKey) {
+      const cwd = tabs[at]?.cwd
+      if (cwd) void openTab(cwd, `New · ${cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd}`)
+      return true
+    }
+    if (e.code === 'KeyW' && !e.shiftKey) {
+      if (tabs[at]) closeTab(tabs[at].id)
+      return true
+    }
+    if (e.code === 'Tab' && tabs.length > 1) {
+      const next = (at + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length
+      dispatch({ type: 'activate', tabId: tabs[next].id })
+      return true
+    }
+    const digit = /^Digit([1-9])$/.exec(e.code)
+    if (digit && !e.shiftKey) {
+      const n = Number(digit[1])
+      const target = n === 9 ? tabs[tabs.length - 1] : tabs[n - 1]
+      if (target) dispatch({ type: 'activate', tabId: target.id })
+      return true
+    }
+    return false
+  }
+  const shortcutRef = useRef(shortcut)
+  useEffect(() => {
+    shortcutRef.current = shortcut
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (shortcutRef.current(e)) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Theme (U26): system, dark or light; the window frame follows.
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: light)')
+    const apply = (): void => {
+      const choice = settings?.theme ?? 'system'
+      const theme = choice === 'system' ? (media.matches ? 'light' : 'dark') : choice
+      document.documentElement.dataset.theme = theme
+      window.api.setWindowTheme(theme)
+    }
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [settings?.theme])
+
   const reopenRef = useRef(reopenClosed)
   useEffect(() => {
     reopenRef.current = reopenClosed
@@ -365,6 +424,19 @@ function App(): React.JSX.Element {
   }, [])
 
   const active = state.tabs.find((t) => t.id === state.activeTabId) ?? null
+  const agentsWorking = state.tabs.reduce(
+    (n, t) => n + Object.values(t.agents).filter((a) => a.status === 'running').length,
+    0
+  )
+  const currentAccount = proxy?.online ? proxy.accounts.find((a) => a.current) : undefined
+  const poolLabel = !proxy
+    ? 'Pool'
+    : !proxy.online
+      ? 'Pool offline'
+      : currentAccount?.weekly != null
+        ? `${Math.round(currentAccount.weekly * 100)}% · ${proxy.accounts.filter((a) => !a.disabled).length} accounts`
+        : `${proxy.accounts.length} accounts`
+
   /** Each open chat's state, for the dots in the sidebar. */
   const openStatus: Record<string, 'running' | 'waiting' | 'idle'> = {}
   for (const t of state.tabs) {
@@ -378,7 +450,9 @@ function App(): React.JSX.Element {
   const offline = proxy !== null && !proxy.online
 
   return (
-    <div className={`layout ${sidebarOpen ? '' : 'no-sidebar'}`}>
+    <div
+      className={`layout ${sidebarOpen ? '' : 'no-sidebar'} ${settings && !settings.poolPanelOpen ? 'pool-closed' : ''}`}
+    >
       {sidebarOpen && (
         <Sidebar
           onNewChat={onNewChat}
@@ -439,15 +513,40 @@ function App(): React.JSX.Element {
               </button>
             </div>
           ))}
+          <span className="tabs-spacer" />
+          {agentsWorking > 0 && (
+            <button
+              className="tabs-pill agents"
+              title="Agents at work in all chats"
+              onClick={() => setAgentsOpen((o) => !o)}
+            >
+              <AgentIcon size={14} /> {agentsWorking}
+            </button>
+          )}
           <button
-            className={`pool-btn ${offline ? 'bad' : ''}`}
-            title="Subscription pool"
-            onClick={() => setPoolOpen((o) => !o)}
+            className={`tabs-pill pool ${offline ? 'bad' : ''}`}
+            title={settings?.poolPanelOpen ? 'Hide the pool panel' : 'Show the pool panel'}
+            onClick={() => {
+              if (window.innerWidth <= 1180) setPoolOpen((o) => !o)
+              else saveSettings({ poolPanelOpen: !settings?.poolPanelOpen })
+            }}
           >
             <span className={`dot ${offline ? 'bad' : 'ok'}`} />
-            Pool
+            {poolLabel}
           </button>
         </div>
+        {agentsOpen && agentsWorking > 0 && (
+          <div className="agents-pop">
+            <ActivityPanel
+              tabs={state.tabs}
+              activeTabId={state.activeTabId}
+              onOpen={(tabId) => {
+                dispatch({ type: 'activate', tabId })
+                setAgentsOpen(false)
+              }}
+            />
+          </div>
+        )}
         {update && (
           <div className="notice update banner">
             {update.status === 'ready'
@@ -485,6 +584,23 @@ function App(): React.JSX.Element {
           <>
             <div className="chat-header">
               <span className="mono muted">{shortPath(active.cwd)}</span>
+              {active.context && (
+                <span
+                  className={`badge context-badge ${active.context.percentage >= 80 ? 'warn' : ''}`}
+                  title={`${Math.round(active.context.used / 1000)}k of ${Math.round(active.context.max / 1000)}k tokens. Claude Code compacts on its own near the limit.`}
+                >
+                  {active.context.percentage}% context
+                </span>
+              )}
+              {active.context && active.context.percentage >= 80 && active.status !== 'running' && (
+                <button
+                  className="btn small"
+                  title="Summarize the earlier part to free context"
+                  onClick={() => void window.api.send(active.id, '/compact', [], [])}
+                >
+                  Compact
+                </button>
+              )}
               {(() => {
                 const busy = Object.values(active.agents).filter(
                   (a) => a.status === 'running'
@@ -562,6 +678,13 @@ function App(): React.JSX.Element {
                 tab={active}
                 onFork={(uuid) => void forkChat(active, uuid)}
                 onMode={(mode) => dispatch({ type: 'mode', tabId: active.id, mode })}
+                onLoadEarlier={() => {
+                  const { id, sessionId, cwd } = active
+                  if (!sessionId) return
+                  void window.api
+                    .history(sessionId, cwd, true)
+                    .then((items) => dispatch({ type: 'replaceItems', tabId: id, items }))
+                }}
               />
             </ErrorBoundary>
             <Composer
@@ -620,7 +743,14 @@ function App(): React.JSX.Element {
           onClose={() => setSettingsOpen(false)}
         />
       )}
-      <QuotaPanel status={proxy} floating={poolOpen} onClose={() => setPoolOpen(false)}>
+      <QuotaPanel
+        status={proxy}
+        floating={poolOpen}
+        onClose={() => {
+          setPoolOpen(false)
+          if (window.innerWidth > 1180) saveSettings({ poolPanelOpen: false })
+        }}
+      >
         <ActivityPanel
           tabs={state.tabs}
           activeTabId={state.activeTabId}
