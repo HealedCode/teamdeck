@@ -7,3 +7,7 @@ out
 
 # Agent worktrees
 .claude/worktrees/
+
+# Playwright output
+test-results/
+playwright-report/

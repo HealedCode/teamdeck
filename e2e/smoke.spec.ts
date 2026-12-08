@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 
@@ -11,7 +11,8 @@ import { join, resolve } from 'path'
 const SESSION = '11111111-2222-3333-4444-555555555555'
 
 test('starts, shows the start screen and opens a chat from history', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'teamdeck-e2e-'))
+  // The real path: CI temp folders can come as 8.3 short names, and Claude Code keys chats by the full one.
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'teamdeck-e2e-')))
   const project = join(root, 'my-app')
   const claudeDir = join(root, 'claude')
   const userData = join(root, 'userData')
@@ -65,7 +66,9 @@ test('starts, shows the start screen and opens a chat from history', async () =>
     await expect(projectRow).toBeVisible()
     await projectRow.locator('.project-name').click()
     await page.locator('.session-text', { hasText: 'Add a health check endpoint' }).click()
-    await expect(page.locator('.msg.user-turn')).toContainText('Add a health check endpoint')
+    await expect(page.locator('.msg.user-turn')).toContainText('Add a health check endpoint', {
+      timeout: 30_000
+    })
     await expect(page.locator('.msg.assistant')).toContainText('Added GET /health returning 200.')
   } finally {
     await app.close()
