@@ -298,23 +298,26 @@ function registerIpc(): void {
     history(sessionId, dir, all)
   )
   ipcMain.handle('chats:all', () => listChats())
-  ipcMain.handle('tab:start', async (_e, args: StartTabArgs) => {
-    // Only with a working connection: in teamclaude mode, never outside the pool, since
-    // without the proxy Claude Code would bill elsewhere.
-    const check = await checkConnection()
-    if (!check.ok) throw new Error(`${check.text}${check.command ? ` Run: ${check.command}` : ''}`)
-    return { tabId: sessions.start(args) }
-  })
+  // Opening a tab only shows the chat: Claude Code starts with the first message, so the
+  // connection is checked there.
+  ipcMain.handle('tab:start', (_e, args: StartTabArgs) => ({ tabId: sessions.start(args) }))
   ipcMain.handle(
     'tab:send',
-    (
+    async (
       _e,
       tabId: string,
       text: string,
       images: ImageAttachment[],
       refs: ChatRef[],
       delivery?: Delivery
-    ) => sessions.send(tabId, text, images, refs ?? [], delivery)
+    ) => {
+      // Only with a working connection: in teamclaude mode never outside the pool, since
+      // without the proxy Claude Code would bill elsewhere.
+      const check = await checkConnection()
+      if (!check.ok)
+        throw new Error(`${check.text}${check.command ? ` Run: ${check.command}` : ''}`)
+      return sessions.send(tabId, text, images, refs ?? [], delivery)
+    }
   )
   ipcMain.handle('tab:interrupt', (_e, tabId: string) => sessions.interrupt(tabId))
   ipcMain.handle('tab:close', (_e, tabId: string) => {

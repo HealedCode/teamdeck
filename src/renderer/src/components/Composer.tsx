@@ -190,7 +190,16 @@ export function Composer({
   const sendNow = (delivery?: Delivery): void => {
     // While Claude works the message goes in at once ("next": read mid-turn) or after the turn ("later").
     const when = running ? (delivery ?? 'next') : undefined
-    window.api.send(tabId, text, images, refs, when).catch((err) => setError(String(err)))
+    const sent = { text, images, refs }
+    window.api.send(tabId, text, images, refs, when).catch((err) => {
+      // Not sent (no connection, for one): the message comes back so nothing is lost.
+      setError(
+        String(err?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      )
+      setText((t) => t || sent.text)
+      setImages((i) => (i.length ? i : sent.images))
+      setRefs((r) => (r.length ? r : sent.refs))
+    })
     setText('')
     setImages([])
     setRefs([])
