@@ -144,6 +144,8 @@ export function useTabs({
             context: null
           }
         })
+        // The tab exists now; the open-tab check above guards against a second one.
+        if (resume) opening.delete(resume.sessionId)
         return tabId
       } catch (err) {
         if (resume) opening.delete(resume.sessionId)
@@ -174,7 +176,8 @@ export function useTabs({
               // A tab never comes back in Bypass: after a restart it asks again, as claude --resume does.
               mode: t.mode === 'bypassPermissions' ? loaded.defaultMode : t.mode,
               model: t.modelChoice,
-              effort: t.effortChoice
+              effort: t.effortChoice,
+              ...(t.draft ? { draft: { text: t.draft, images: [], refs: [] } } : {})
             }
           )
         )
@@ -195,7 +198,8 @@ export function useTabs({
         title: t.title,
         mode: t.mode,
         modelChoice: t.modelChoice,
-        effortChoice: t.effortChoice
+        effortChoice: t.effortChoice,
+        ...(t.composer.text.trim() ? { draft: t.composer.text } : {})
       })),
     active: state.tabs.filter((t) => t.sessionId).findIndex((t) => t.id === state.activeTabId)
   })

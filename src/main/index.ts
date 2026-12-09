@@ -76,6 +76,9 @@ let zoomBy: (step: 'in' | 'out' | 'reset') => void = () => {}
 const sessions = new SessionManager((tabId: string, event: TabEvent) => {
   mainWindow?.webContents.send('tab:event', tabId, event)
   notifyIfAway(tabId, event)
+  // A background agent or command finishing may be what a waiting update install needs.
+  if (event.type === 'agent' && event.patch.status && event.patch.status !== 'running')
+    afterStatus()
 })
 
 /** Tabs that were working, so a later "idle" means a finished turn. */
@@ -93,7 +96,7 @@ function installNow(): void {
 
 /** Restart to update, but never in the middle of a working chat without asking. */
 async function requestInstall(): Promise<void> {
-  if (working.size === 0) return installNow()
+  if (working.size === 0 && !sessions.anyBackground()) return installNow()
   ask('install')
 }
 
@@ -148,7 +151,11 @@ function onAnswer(kind: string, choice: string): void {
 }
 
 function afterStatus(): void {
-  if (installWhenIdle && working.size === 0) installNow()
+  // Background agents and commands count as work too (review 2, 10). A short wait lets the
+  // window save unsent text before the app restarts.
+  if (!installWhenIdle || working.size || sessions.anyBackground()) return
+  installWhenIdle = false
+  setTimeout(installNow, 1500)
 }
 
 /**

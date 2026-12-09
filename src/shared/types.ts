@@ -287,6 +287,8 @@ export interface SavedTab {
   mode: PermissionMode
   modelChoice: string
   effortChoice: Effort
+  /** Text typed but not sent, kept across a restart or an update. */
+  draft?: string
 }
 
 export interface SavedTabs {

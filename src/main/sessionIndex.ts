@@ -38,18 +38,37 @@ export function onSessionsChanged(fn: () => void): () => void {
   return () => listeners.delete(fn)
 }
 
-/** Watches the history folder; a burst of writes counts as one change a second later. */
+let retry: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * Watches the history folder; a burst of writes counts as one change a second later. A
+ * first-time user has no folder until the first chat, and a watcher can fail: both try again
+ * in a few seconds (review 2, 6).
+ */
 export function watchSessions(): void {
-  if (watcher || !existsSync(projectsRoot())) return
+  if (watcher) return
+  const again = (): void => {
+    if (retry) return
+    retry = setTimeout(() => {
+      retry = null
+      watchSessions()
+    }, 5000)
+  }
+  if (!existsSync(projectsRoot())) return again()
   try {
     watcher = watch(projectsRoot(), { recursive: true }, () => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(invalidateSessions, 1000)
     })
+    // The folder just appeared: what is in it now counts as a change.
+    invalidateSessions()
     watcher.on('error', () => {
+      watcher?.close()
       watcher = null
+      again()
     })
   } catch {
     watcher = null
+    again()
   }
 }

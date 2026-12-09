@@ -204,6 +204,11 @@ class Tab {
   }
 
   /** The Claude Code session this tab runs, once known. */
+  /** Agents or background commands of this tab still at work. */
+  get hasBackground(): boolean {
+    return this.handler.running.size > 0
+  }
+
   get session(): string | null {
     return this.handler.sessionId
   }
@@ -483,6 +488,11 @@ export class SessionManager {
   }
 
   /** True when a tab runs this chat; such a chat must not be moved or deleted. */
+  /** Some tab still has an agent or a background command at work. */
+  anyBackground(): boolean {
+    return [...this.tabs.values()].some((t) => t.hasBackground)
+  }
+
   isOpen(sessionId: string): boolean {
     return [...this.tabs.values()].some((t) => t.session === sessionId)
   }
