@@ -480,9 +480,13 @@ export interface DeckApi {
   setEffort(tabId: string, effort: Effort): Promise<void>
   getCatalog(): Promise<Catalog | null>
   /** MCP servers of a tab's Claude Code; null while a reopened chat has not started yet. */
-  mcpStatus(tabId: string): Promise<McpServer[] | null>
+  mcpStatus(tabId: string, start?: boolean): Promise<McpServer[] | null>
   mcpToggle(tabId: string, name: string, enabled: boolean): Promise<void>
   mcpReconnect(tabId: string, name: string): Promise<void>
+  /** Restarts the chat's Claude Code so it reads the MCP servers configured now. */
+  mcpReload(tabId: string): Promise<void>
+  /** Signs in to an MCP server in the browser; resolves when the sign-in has finished. */
+  mcpLogin(tabId: string, name: string): Promise<void>
   /** Project files whose path contains every word, for the "@" picker. */
   findFiles(dir: string, query: string): Promise<string[]>
   memoryPlaces(): Promise<MemoryPlace[]>

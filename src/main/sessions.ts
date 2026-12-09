@@ -30,6 +30,7 @@ import { getSettings } from './settings'
 import { log } from './log'
 import { findChatFile } from './chatFiles'
 import { stat } from 'fs/promises'
+import { execFile } from 'child_process'
 import { TabHandler } from './tabHandler'
 import { historyItems } from './searchIndex'
 
@@ -38,7 +39,11 @@ import { historyItems } from './searchIndex'
  * SDK's own lookup (inside app.asar) cannot execute it. Point it there explicitly.
  */
 export function claudeExecutable(): string | undefined {
-  if (!app.isPackaged) return undefined
+  return app.isPackaged ? claudeBinary() : undefined
+}
+
+/** The Claude Code program the SDK ships, to run its own commands such as "mcp login". */
+export function claudeBinary(): string {
   const ext = process.platform === 'win32' ? '.exe' : ''
   const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`
   const dir = createRequire(__filename)
@@ -144,9 +149,12 @@ class Tab {
           this.askPermission(toolName, input, signal, suggestions)
       }
     })
-    void this.pump(this.q)
+    this.pumping = this.pump(this.q)
     return this.q
   }
+
+  /** Resolves when the current Claude Code process has ended. */
+  private pumping: Promise<void> | null = null
 
   private async *input(generation: number): AsyncGenerator<SDKUserMessage> {
     while (!this.closed && generation === this.generation) {
@@ -233,8 +241,10 @@ class Tab {
    * MCP servers as this tab's Claude Code sees them. A new chat starts Claude Code to find out;
    * a reopened one waits for its first message, since it may still be open in a terminal.
    */
-  async mcpStatus(): Promise<McpServer[] | null> {
-    if (!this.q && this.handler.sessionId) return null
+  async mcpStatus(start = false): Promise<McpServer[] | null> {
+    // A reopened chat this app has not started yet waits for its first message, unless the
+    // person asks for the servers now.
+    if (!start && !this.q && this.handler.sessionId && !this.started) return null
     const list = await this.ensureStarted().mcpServerStatus()
     return list.map((s) => ({
       name: s.name,
@@ -243,6 +253,50 @@ class Tab {
       source: s.source ?? s.scope,
       tools: s.tools?.length ?? 0
     }))
+  }
+
+  /**
+   * Starts Claude Code again for this chat, so it reads the MCP servers as they are configured
+   * now: a server added or signed in to after the chat started shows up. The chat continues
+   * where it was. Not while Claude works.
+   */
+  async mcpReload(): Promise<void> {
+    if (this.handler.busy || this.handler.running.size || this.pending.size || this.queue.length)
+      throw new Error('Claude is working in this chat. Reload the servers when it has finished.')
+    if (!this.q) return
+    this.asleep = true
+    const ended = this.pumping
+    this.q.close()
+    await ended
+  }
+
+  /**
+   * Signs in to an MCP server with Claude Code's own "mcp login": it opens the browser and
+   * stores the token where every Claude Code session finds it.
+   */
+  async mcpLogin(name: string): Promise<void> {
+    const known = (await this.mcpStatus())?.some((s) => s.name === name)
+    if (!known) throw new Error(`No MCP server named "${name}" in this chat.`)
+    await new Promise<void>((resolve, reject) => {
+      // No shell: the name is passed as one argument, whatever it contains.
+      execFile(
+        claudeBinary(),
+        ['mcp', 'login', name],
+        { cwd: this.args.cwd, windowsHide: true, timeout: 5 * 60_000 },
+        (err, stdout, stderr) => {
+          if (!err) return resolve()
+          const text = `${stderr || stdout || err.message}`.trim().split('\n').slice(-3).join(' ')
+          reject(
+            new Error(
+              (err as { killed?: boolean }).killed
+                ? 'Sign-in was not finished within 5 minutes.'
+                : text.slice(0, 300)
+            )
+          )
+        }
+      )
+    })
+    await this.q?.reconnectMcpServer(name).catch(() => {})
   }
 
   async mcpToggle(name: string, enabled: boolean): Promise<void> {
@@ -469,8 +523,16 @@ export class SessionManager {
     return this.require(tabId).setEffort(effort)
   }
 
-  mcpStatus(tabId: string): Promise<McpServer[] | null> {
-    return this.require(tabId).mcpStatus()
+  mcpStatus(tabId: string, start?: boolean): Promise<McpServer[] | null> {
+    return this.require(tabId).mcpStatus(start)
+  }
+
+  mcpReload(tabId: string): Promise<void> {
+    return this.require(tabId).mcpReload()
+  }
+
+  mcpLogin(tabId: string, name: string): Promise<void> {
+    return this.require(tabId).mcpLogin(name)
   }
 
   mcpToggle(tabId: string, name: string, enabled: boolean): Promise<void> {

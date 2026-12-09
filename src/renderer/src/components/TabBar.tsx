@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ProxyStatus } from '../../../shared/types'
 import type { Action, TabState } from '../state'
-import { SidebarIcon } from './Icons'
+import { CloseIcon, SidebarIcon } from './Icons'
 
 interface Props {
   tabs: TabState[]
@@ -108,7 +108,7 @@ export function TabBar({
                 closeTab(t.id)
               }}
             >
-              ×
+              <CloseIcon size={12} />
             </button>
           </div>
         ))}

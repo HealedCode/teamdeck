@@ -480,7 +480,13 @@ function registerIpc(): void {
     }
     shell.showItemInFolder(path)
   })
-  ipcMain.handle('mcp:status', (_e, tabId: string) => sessions.mcpStatus(tabId))
+  ipcMain.handle('mcp:reload', (_e, tabId: string) => sessions.mcpReload(tabId))
+  ipcMain.handle('mcp:login', (_e, tabId: string, name: string) =>
+    sessions.mcpLogin(tabId, String(name))
+  )
+  ipcMain.handle('mcp:status', (_e, tabId: string, start?: boolean) =>
+    sessions.mcpStatus(tabId, !!start)
+  )
   ipcMain.handle('mcp:toggle', (_e, tabId: string, name: string, enabled: boolean) =>
     sessions.mcpToggle(tabId, name, enabled)
   )

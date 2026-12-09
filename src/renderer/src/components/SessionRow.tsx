@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ProjectInfo, SessionSummary } from '../../../shared/types'
 import { relativeTime } from '../util'
 import { ipcErrorText } from '../ipcError'
@@ -49,6 +50,20 @@ export function SessionRow({
   const [forceDelete, setForceDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  const menuBox = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
+
+  // Below the row, right edges aligned; above it when the window ends first.
+  useLayoutEffect(() => {
+    if (!menu || !box.current || !menuBox.current) return
+    const row = box.current.getBoundingClientRect()
+    const size = menuBox.current.getBoundingClientRect()
+    const left = Math.max(8, Math.min(row.right - size.width, window.innerWidth - size.width - 8))
+    const below = row.bottom + 2
+    const top =
+      below + size.height <= window.innerHeight - 8 ? below : Math.max(8, row.top - size.height - 2)
+    setPlace((p) => (p && p.left === left && p.top === top ? p : { left, top }))
+  }, [menu, error, confirmDelete, forceDelete])
 
   const close = (): void => {
     setMenu(null)
@@ -61,13 +76,29 @@ export function SessionRow({
     if (!menu) return
     const onDown = (e: MouseEvent): void => {
       if (box.current?.contains(e.target as Node)) return
+      if (menuBox.current?.contains(e.target as Node)) return
+      setMenu(null)
+      setConfirmDelete(false)
+      setForceDelete(false)
+      setError(null)
+    }
+    // The menu has a fixed place: when the list under it moves, it closes.
+    const onScroll = (e: Event): void => {
+      // Scrolling inside the menu itself (a long list of projects) keeps it open.
+      if (e.target instanceof Node && menuBox.current?.contains(e.target)) return
       setMenu(null)
       setConfirmDelete(false)
       setForceDelete(false)
       setError(null)
     }
     document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    document.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onScroll)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onScroll)
+    }
   }, [menu])
 
   const dir = s.cwd ?? project.path
@@ -182,100 +213,108 @@ export function SessionRow({
           ⋯
         </button>
       )}
-      {menu && (
-        <div className="session-menu">
-          {menu === 'main' ? (
-            <>
-              <button
-                onClick={() =>
-                  void act(() => window.api.setPinned(s.sessionId, !s.pinned), { kind: 'marks' })
-                }
-              >
-                {s.pinned ? 'Unpin' : 'Pin to top'}
-              </button>
-              <button
-                onClick={() =>
-                  void act(() => window.api.setArchived([s.sessionId], !s.archived), {
-                    kind: 'marks'
-                  })
-                }
-              >
-                {s.archived ? 'Bring back from archive' : 'Archive'}
-              </button>
-              <button
-                onClick={() => {
-                  close()
-                  onFork()
-                }}
-              >
-                Fork into a new tab
-              </button>
-              <button
-                onClick={() => {
-                  setTitle(s.title)
-                  setRenaming(true)
-                  close()
-                }}
-              >
-                Rename
-              </button>
-              <button
-                disabled={open}
-                title={open ? 'Close the chat first' : undefined}
-                onClick={() => setMenu('move')}
-              >
-                Move to project…
-              </button>
-              <div className="session-menu-sep" />
-              <button
-                onClick={() => {
-                  void window.api.showFolder(dir)
-                  close()
-                }}
-              >
-                Open folder
-              </button>
-              <button
-                onClick={() => {
-                  window.api.copyText(`cd "${dir}" && claude --resume ${s.sessionId}`)
-                  close()
-                }}
-              >
-                Copy terminal command
-              </button>
-              <div className="session-menu-sep" />
-              <button
-                className={`danger ${confirmDelete ? 'confirm' : ''}`}
-                disabled={!!blocked}
-                title={blocked}
-                onClick={() => void trash()}
-              >
-                {forceDelete
-                  ? 'Move to recycle bin anyway'
-                  : confirmDelete
-                    ? 'Click again: move to recycle bin'
-                    : 'Move to recycle bin'}
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="session-menu-label">Move to</div>
-              {projects
-                .filter((p) => p.path !== project.path)
-                .map((p) => (
-                  <button key={p.path} onClick={() => void move(p.path)} title={p.path}>
-                    {p.name}
-                  </button>
-                ))}
-              <button onClick={() => void window.api.pickFolder().then(move)}>Other folder…</button>
-              <button className="muted" onClick={() => setMenu('main')}>
-                ← Back
-              </button>
-            </>
-          )}
-          {error && <div className="session-menu-error">{error}</div>}
-        </div>
-      )}
+      {menu &&
+        createPortal(
+          <div
+            className="session-menu floating"
+            ref={menuBox}
+            style={place ?? { left: 0, top: 0, visibility: 'hidden' }}
+          >
+            {menu === 'main' ? (
+              <>
+                <button
+                  onClick={() =>
+                    void act(() => window.api.setPinned(s.sessionId, !s.pinned), { kind: 'marks' })
+                  }
+                >
+                  {s.pinned ? 'Unpin' : 'Pin to top'}
+                </button>
+                <button
+                  onClick={() =>
+                    void act(() => window.api.setArchived([s.sessionId], !s.archived), {
+                      kind: 'marks'
+                    })
+                  }
+                >
+                  {s.archived ? 'Bring back from archive' : 'Archive'}
+                </button>
+                <button
+                  onClick={() => {
+                    close()
+                    onFork()
+                  }}
+                >
+                  Fork into a new tab
+                </button>
+                <button
+                  onClick={() => {
+                    setTitle(s.title)
+                    setRenaming(true)
+                    close()
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  disabled={open}
+                  title={open ? 'Close the chat first' : undefined}
+                  onClick={() => setMenu('move')}
+                >
+                  Move to project…
+                </button>
+                <div className="session-menu-sep" />
+                <button
+                  onClick={() => {
+                    void window.api.showFolder(dir)
+                    close()
+                  }}
+                >
+                  Open folder
+                </button>
+                <button
+                  onClick={() => {
+                    window.api.copyText(`cd "${dir}" && claude --resume ${s.sessionId}`)
+                    close()
+                  }}
+                >
+                  Copy terminal command
+                </button>
+                <div className="session-menu-sep" />
+                <button
+                  className={`danger ${confirmDelete ? 'confirm' : ''}`}
+                  disabled={!!blocked}
+                  title={blocked}
+                  onClick={() => void trash()}
+                >
+                  {forceDelete
+                    ? 'Move to recycle bin anyway'
+                    : confirmDelete
+                      ? 'Click again: move to recycle bin'
+                      : 'Move to recycle bin'}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="session-menu-label">Move to</div>
+                {projects
+                  .filter((p) => p.path !== project.path)
+                  .map((p) => (
+                    <button key={p.path} onClick={() => void move(p.path)} title={p.path}>
+                      {p.name}
+                    </button>
+                  ))}
+                <button onClick={() => void window.api.pickFolder().then(move)}>
+                  Other folder…
+                </button>
+                <button className="muted" onClick={() => setMenu('main')}>
+                  ← Back
+                </button>
+              </>
+            )}
+            {error && <div className="session-menu-error">{error}</div>}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

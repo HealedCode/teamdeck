@@ -194,3 +194,9 @@ export const FolderPlusIcon = (p: IconProps): React.JSX.Element => (
     <path d="M12 11v5M9.5 13.5h5" />
   </Svg>
 )
+
+export const CloseIcon = (p: IconProps): React.JSX.Element => (
+  <Svg {...p}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Svg>
+)

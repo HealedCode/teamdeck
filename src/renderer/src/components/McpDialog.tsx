@@ -86,9 +86,19 @@ export function McpDialog({
       <div className="dialog mcp-dialog" role="dialog" aria-label="Plugins and MCP">
         <div className="dialog-head">
           <span>Plugins &amp; MCP</span>
-          <button className="icon-btn" title="Close" onClick={onClose}>
-            ×
-          </button>
+          <span className="setup-head-actions">
+            <button
+              className="btn small"
+              disabled={busy !== null || !servers}
+              title="Start Claude Code again for this chat, so it sees servers you added or signed in to since the chat started. The chat continues where it was."
+              onClick={() => void act('*', () => window.api.mcpReload(tabId))}
+            >
+              {busy === '*' ? 'Reloading…' : 'Reload servers'}
+            </button>
+            <button className="icon-btn" title="Close" onClick={onClose}>
+              ×
+            </button>
+          </span>
         </div>
         <div className="setting-hint">
           Tool servers this chat can use, from your Claude Code settings, the project and installed
@@ -98,6 +108,17 @@ export function McpDialog({
         {servers === null && (
           <div className="mcp-empty">
             This chat starts Claude Code with its next message; the servers show up then.
+            <div>
+              <button
+                className="btn"
+                disabled={busy !== null}
+                onClick={() =>
+                  void act('*', async () => void (await window.api.mcpStatus(tabId, true)))
+                }
+              >
+                Show them now
+              </button>
+            </div>
           </div>
         )}
         {servers && servers.length === 0 && <div className="mcp-empty">No servers configured.</div>}
@@ -120,10 +141,20 @@ export function McpDialog({
                 </div>
                 {s.source !== 'sdk' && (
                   <>
-                    {(s.status === 'failed' || s.status === 'needs-auth') && (
+                    {s.status === 'needs-auth' && (
+                      <button
+                        className="btn primary"
+                        disabled={busy !== null}
+                        title="Opens your browser to sign in to this server"
+                        onClick={() => void act(s.name, () => window.api.mcpLogin(tabId, s.name))}
+                      >
+                        {busy === s.name ? 'Finish in the browser…' : 'Sign in'}
+                      </button>
+                    )}
+                    {s.status === 'failed' && (
                       <button
                         className="btn"
-                        disabled={busy === s.name}
+                        disabled={busy !== null}
                         onClick={() =>
                           void act(s.name, () => window.api.mcpReconnect(tabId, s.name))
                         }

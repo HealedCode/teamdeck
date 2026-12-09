@@ -205,6 +205,11 @@ export function Composer({
   }
 
   const sendNow = (delivery?: Delivery): void => {
+    // Claude Code's /mcp is a terminal menu; here the same thing is the Plugins & MCP panel.
+    if (/^\/mcp\s*$/.test(text) && !images.length && !refs.length) {
+      setText('')
+      return onOpenMcp()
+    }
     void folderAllowed().then((ok) => ok && sendChecked(delivery))
   }
 
