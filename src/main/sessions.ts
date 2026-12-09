@@ -501,8 +501,16 @@ export class SessionManager {
   }
 
   close(tabId: string): void {
-    this.tabs.get(tabId)?.close()
+    const tab = this.tabs.get(tabId)
+    // Claude Code writes a last line as it exits: that change is this app's too.
+    if (tab?.session) this.ownWrites.set(tab.session, Date.now())
+    tab?.close()
     this.tabs.delete(tabId)
+  }
+
+  /** When a tab of this app last worked in the chat; 0 when never (since the app started). */
+  lastOwnWrite(sessionId: string): number {
+    return this.ownWrites.get(sessionId) ?? 0
   }
 
   closeAll(): void {

@@ -53,7 +53,7 @@ const api: DeckApi = {
   },
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   renameChat: (sessionId, dir, title) => ipcRenderer.invoke('chats:rename', sessionId, dir, title),
-  trashChats: (sessionIds) => ipcRenderer.invoke('chats:trash', sessionIds),
+  trashChats: (sessionIds, force) => ipcRenderer.invoke('chats:trash', sessionIds, force),
   setPinned: (sessionId, pinned) => ipcRenderer.invoke('chats:pin', sessionId, pinned),
   setArchived: (sessionIds, archived) => ipcRenderer.invoke('chats:archive', sessionIds, archived),
   chatUsage: () => ipcRenderer.invoke('chats:usage'),

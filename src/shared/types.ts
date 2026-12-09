@@ -67,7 +67,7 @@ export interface ChatUsage extends SessionSummary {
 export interface TrashResult {
   trashed: string[]
   /** Chats left in place, with why (pinned, open, changed a moment ago). */
-  kept: { sessionId: string; reason: string }[]
+  kept: { sessionId: string; reason: string; canForce?: boolean }[]
   freedBytes: number
 }
 
@@ -438,7 +438,8 @@ export interface DeckApi {
   renameChat(sessionId: string, dir: string, title: string): Promise<void>
   /** Deletes the chat's transcript from disk. */
   /** Moves chats to the recycle bin; pinned, open and just-changed chats are kept. */
-  trashChats(sessionIds: string[]): Promise<TrashResult>
+  /** force: also a chat changed a moment ago outside TeamDeck (asked for by name in its menu). */
+  trashChats(sessionIds: string[], force?: boolean): Promise<TrashResult>
   setPinned(sessionId: string, pinned: boolean): Promise<void>
   setArchived(sessionIds: string[], archived: boolean): Promise<void>
   /** Every chat with its size on disk, for the storage screen. */

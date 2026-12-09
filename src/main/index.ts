@@ -385,7 +385,13 @@ function registerIpc(): void {
   ipcMain.handle('chats:rename', (_e, sessionId: string, dir: string, title: string) =>
     renameChat(sessionId, dir, title)
   )
-  ipcMain.handle('chats:trash', (_e, ids: string[]) => trash(ids, (id) => sessions.isOpen(id)))
+  ipcMain.handle('chats:trash', (_e, ids: string[], force?: boolean) =>
+    trash(ids, (id) => sessions.isOpen(id), {
+      ownWrite: (id) => sessions.lastOwnWrite(id),
+      // Only for one chat picked by name; a bulk clean-up never forces.
+      force: !!force && ids.length === 1
+    })
+  )
   ipcMain.handle('chats:pin', (_e, sessionId: string, on: boolean) => {
     setPinned(sessionId, on)
     invalidateSessions()

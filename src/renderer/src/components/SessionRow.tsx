@@ -45,12 +45,15 @@ export function SessionRow({
   const [renaming, setRenaming] = useState(false)
   const [title, setTitle] = useState(s.title)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  /** The first try was refused for a fresh change elsewhere; the next click deletes anyway. */
+  const [forceDelete, setForceDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
 
   const close = (): void => {
     setMenu(null)
     setConfirmDelete(false)
+    setForceDelete(false)
     setError(null)
   }
 
@@ -60,6 +63,7 @@ export function SessionRow({
       if (box.current?.contains(e.target as Node)) return
       setMenu(null)
       setConfirmDelete(false)
+      setForceDelete(false)
       setError(null)
     }
     document.addEventListener('mousedown', onDown)
@@ -98,8 +102,12 @@ export function SessionRow({
   const trash = async (): Promise<void> => {
     if (!confirmDelete) return setConfirmDelete(true)
     try {
-      const result = await window.api.trashChats([s.sessionId])
-      if (result.kept.length) return setError(`Kept: ${result.kept[0].reason}.`)
+      const result = await window.api.trashChats([s.sessionId], forceDelete)
+      if (result.kept.length) {
+        // Changed a moment ago elsewhere: say so, and let one more click delete it anyway.
+        setForceDelete(!!result.kept[0].canForce)
+        return setError(`Kept: ${result.kept[0].reason}.`)
+      }
       close()
       onChanged({ kind: 'delete' })
     } catch (err) {
@@ -242,7 +250,11 @@ export function SessionRow({
                 title={blocked}
                 onClick={() => void trash()}
               >
-                {confirmDelete ? 'Click again: move to recycle bin' : 'Move to recycle bin'}
+                {forceDelete
+                  ? 'Move to recycle bin anyway'
+                  : confirmDelete
+                    ? 'Click again: move to recycle bin'
+                    : 'Move to recycle bin'}
               </button>
             </>
           ) : (

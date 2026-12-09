@@ -90,7 +90,13 @@ const RECENT_MS = 10 * 60 * 1000
  */
 export async function trash(
   sessionIds: string[],
-  isOpen: (id: string) => boolean
+  isOpen: (id: string) => boolean,
+  options: {
+    /** When this app last wrote to the chat; such a change is no sign of use elsewhere. */
+    ownWrite?: (id: string) => number
+    /** The person asked for this one chat by name and confirmed: skip the "changed a moment ago" guard. */
+    force?: boolean
+  } = {}
 ): Promise<TrashResult> {
   const meta = getMeta()
   const result: TrashResult = { trashed: [], kept: [], freedBytes: 0 }
@@ -116,8 +122,15 @@ export async function trash(
       result.kept.push({ sessionId: id, reason: 'could not be read' })
       continue
     }
-    if (Date.now() - mtime < RECENT_MS) {
-      result.kept.push({ sessionId: id, reason: 'changed less than 10 minutes ago' })
+    // A fresh change may mean a terminal still works in the chat. A change this app made
+    // itself (the tab was just closed) does not.
+    const byUs = mtime <= (options.ownWrite?.(id) ?? 0) + 5000
+    if (!options.force && !byUs && Date.now() - mtime < RECENT_MS) {
+      result.kept.push({
+        sessionId: id,
+        reason: 'changed less than 10 minutes ago outside TeamDeck, it may be open in a terminal',
+        canForce: true
+      })
       continue
     }
     const bytes = await diskUsage(id, file)
