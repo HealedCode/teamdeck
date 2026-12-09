@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ProjectInfo, SessionSummary } from '../../shared/types'
 import { ActivityPanel } from './components/ActivityPanel'
+import { AgentsDrawer } from './components/AgentsDrawer'
 import { Banners } from './components/Banners'
 import { ChatHeader } from './components/ChatHeader'
 import { ChatPane } from './components/ChatPane'
@@ -55,6 +56,7 @@ function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [storageOpen, setStorageOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
+  const [agentsOpen, setAgentsOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [setupFor, setSetupFor] = useState<{ dir: string; name: string } | null>(null)
   /** Live width while dragging; the saved one otherwise. */
@@ -119,8 +121,10 @@ function App(): React.JSX.Element {
           onView={(sidebarView) => saveSettings({ sidebarView })}
         />
       )}
-      <main className="main">
+      <main className={`main ${agentsOpen ? 'agents-open' : ''}`}>
         <TabBar
+          agentsOpen={agentsOpen}
+          onToggleAgents={() => setAgentsOpen((o) => !o)}
           tabs={state.tabs}
           activeTabId={state.activeTabId}
           dispatch={dispatch}
@@ -155,6 +159,7 @@ function App(): React.JSX.Element {
               forkChat={forkChat}
               onSetup={setSetupFor}
               onOpenMcp={() => setMcpOpen(true)}
+              onOpenAgents={() => setAgentsOpen(true)}
             />
             <ChatPane
               active={active}
@@ -185,6 +190,14 @@ function App(): React.JSX.Element {
                 c
               )
             }
+          />
+        )}
+        {agentsOpen && (
+          <AgentsDrawer
+            tabs={state.tabs}
+            activeTabId={state.activeTabId}
+            onOpenChat={(tabId) => dispatch({ type: 'activate', tabId })}
+            onClose={() => setAgentsOpen(false)}
           />
         )}
       </main>
@@ -241,7 +254,9 @@ function App(): React.JSX.Element {
             tabs={state.tabs}
             activeTabId={state.activeTabId}
             onOpen={(tabId) => {
+              // The small card opens the chat and the full agents panel beside it.
               dispatch({ type: 'activate', tabId })
+              setAgentsOpen(true)
               setPoolOpen(false)
             }}
           />

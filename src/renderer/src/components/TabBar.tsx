@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ProxyStatus } from '../../../shared/types'
 import type { Action, TabState } from '../state'
-import { ActivityPanel } from './ActivityPanel'
 import { SidebarIcon } from './Icons'
 
 interface Props {
@@ -16,6 +15,8 @@ interface Props {
   offline: boolean
   poolPanelOpen: boolean | undefined
   onTogglePool: () => void
+  agentsOpen: boolean
+  onToggleAgents: () => void
 }
 
 /** The row of tabs, with the agents and pool pills at its end and the agents popover under it. */
@@ -30,9 +31,10 @@ export function TabBar({
   viaPool,
   offline,
   poolPanelOpen,
-  onTogglePool
+  onTogglePool,
+  agentsOpen,
+  onToggleAgents
 }: Props): React.JSX.Element {
-  const [agentsOpen, setAgentsOpen] = useState(false)
   const tabsBar = useRef<HTMLDivElement>(null)
   // The active tab stays in view when many tabs overflow the bar.
   useEffect(() => {
@@ -111,13 +113,17 @@ export function TabBar({
           </div>
         ))}
         <span className="tabs-spacer" />
-        {agentsWorking > 0 && (
+        {(agentsWorking > 0 || agentsOpen) && (
           <button
-            className="tabs-pill agents"
-            title="Agents at work in all chats"
-            onClick={() => setAgentsOpen((o) => !o)}
+            className={`tabs-pill agents ${agentsOpen ? 'on' : ''}`}
+            title={agentsOpen ? 'Hide the agents panel' : 'Show what the agents are doing'}
+            aria-pressed={agentsOpen}
+            onClick={onToggleAgents}
           >
-            <span className="spinner" /> {agentsWorking} working
+            {agentsWorking > 0 && <span className="spinner" />}
+            {agentsWorking > 0
+              ? `${agentsWorking} ${agentsWorking === 1 ? 'agent' : 'agents'}`
+              : 'Agents'}
           </button>
         )}
         {viaPool && (
@@ -131,18 +137,6 @@ export function TabBar({
           </button>
         )}
       </div>
-      {agentsOpen && agentsWorking > 0 && (
-        <div className="agents-pop">
-          <ActivityPanel
-            tabs={tabs}
-            activeTabId={activeTabId}
-            onOpen={(tabId) => {
-              dispatch({ type: 'activate', tabId })
-              setAgentsOpen(false)
-            }}
-          />
-        </div>
-      )}
     </>
   )
 }

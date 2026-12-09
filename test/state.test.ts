@@ -223,6 +223,7 @@ describe('reducer: subagents', () => {
   it('creates a running agent from the first patch', () => {
     const s = patch(deck(makeTab('a')), { description: 'Find usages', agentType: 'Explore' })
     expect(agent(s)).toEqual({
+      startedAt: expect.any(Number),
       status: 'running',
       description: 'Find usages',
       agentType: 'Explore',

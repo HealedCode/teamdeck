@@ -339,6 +339,9 @@ export interface AgentInfo {
   steps: AgentStep[]
   /** A subagent, or a shell command Claude left running in the background (F8). */
   kind?: 'agent' | 'shell'
+  /** Set by the window: when the agent first appeared and when it stopped working. */
+  startedAt?: number
+  endedAt?: number
 }
 
 /** Changes to one agent. Steps are appended; stepDone marks a tool step finished. */

@@ -55,7 +55,7 @@ const NEW_AGENT: AgentInfo = {
 
 function applyAgent(prev: AgentInfo | undefined, patch: AgentPatch): AgentInfo {
   const { steps, stepDone, ...fields } = patch
-  const base = prev ?? NEW_AGENT
+  const base = prev ?? { ...NEW_AGENT, startedAt: Date.now() }
   let nextSteps = steps ? [...base.steps, ...steps].slice(-MAX_AGENT_STEPS) : base.steps
   if (stepDone) {
     nextSteps = nextSteps.map((s) =>
@@ -68,6 +68,8 @@ function applyAgent(prev: AgentInfo | undefined, patch: AgentPatch): AgentInfo {
   const counted = nextSteps.filter((s) => s.kind === 'tool').length
   const next = { ...base, ...fields, steps: nextSteps }
   if (fields.toolUses === undefined && next.toolUses < counted) next.toolUses = counted
+  // The moment it stopped working, for the list of finished agents.
+  if (base.status === 'running' && next.status !== 'running') next.endedAt = Date.now()
   return next
 }
 

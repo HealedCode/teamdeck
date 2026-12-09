@@ -18,6 +18,7 @@ interface Props {
   forkChat: ForkChat
   onSetup: (setup: { dir: string; name: string }) => void
   onOpenMcp: () => void
+  onOpenAgents: () => void
 }
 
 /** The bar over the open chat: title, context, model, mode and the ⋯ menu. */
@@ -29,7 +30,8 @@ export function ChatHeader({
   onRenamed,
   forkChat,
   onSetup,
-  onOpenMcp
+  onOpenMcp,
+  onOpenAgents
 }: Props): React.JSX.Element {
   const busy = Object.values(active.agents).filter(
     (a) => a.status === 'running' && a.kind !== 'shell'
@@ -69,12 +71,13 @@ export function ChatHeader({
         </button>
       )}
       {busy > 0 ? (
-        <span
+        <button
           className="badge agents-badge"
-          title="Subagents Claude started that are still working"
+          title="Show what the agents are doing"
+          onClick={onOpenAgents}
         >
           <span className="tool-dot running" /> {busy} {busy === 1 ? 'agent' : 'agents'} working
-        </span>
+        </button>
       ) : null}
       <ModelMenu
         catalog={catalog}
@@ -132,6 +135,7 @@ export function ChatHeader({
                 name: active.cwd.split(/[\\/]/).filter(Boolean).pop() ?? active.cwd
               })
           },
+          { label: 'Agents', run: onOpenAgents },
           { label: 'Plugins & MCP', run: onOpenMcp },
           {
             label: 'Open project folder',
