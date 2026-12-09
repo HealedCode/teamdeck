@@ -177,6 +177,7 @@ class Tab {
       items: [{ kind: 'user', id: uid(), text, images, refs: refs.map((r) => r.title), delivery }]
     })
     this.emit(this.id, { type: 'status', status: 'running' })
+    this.handler.markBusy()
     const content: any[] = images.map((img) => ({
       type: 'image',
       source: { type: 'base64', media_type: img.mediaType as ImageMediaType, data: img.data }
@@ -310,8 +311,10 @@ class Tab {
     if (!minutes) return
     this.sleepTimer = setTimeout(() => {
       this.sleepTimer = null
-      // Not while something still runs or waits for the person.
-      if (!this.q || this.handler.running.size || this.pending.size || this.queue.length) return
+      if (!this.q) return
+      // Not while a turn runs, an agent works or something waits for the person: look again later.
+      if (this.handler.busy || this.handler.running.size || this.pending.size || this.queue.length)
+        return this.scheduleSleep()
       log('info', 'tab', `${this.id} idle for ${minutes} min: letting its Claude Code process go`)
       this.asleep = true
       this.q.close()
@@ -335,6 +338,7 @@ class Tab {
       return
     } finally {
       // The process is gone: the next message starts a new one that resumes this session.
+      this.handler.processEnded()
       if (this.q === q) {
         this.q = null
         this.generation++

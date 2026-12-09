@@ -3,6 +3,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import hljs from 'highlight.js/lib/common'
 import { CheckIcon, CopyIcon } from './Icons'
+import { safeHref } from '../safeUrl'
 
 /** Copies text, then shows a tick for a moment. */
 export function CopyButton({
@@ -66,8 +67,27 @@ export const MarkdownText = memo(function MarkdownText({
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
+      urlTransform={(url) => safeHref(url) ?? ''}
       components={{
-        a: (p) => <a {...p} target="_blank" rel="noreferrer" />,
+        a: ({ href, children }) =>
+          safeHref(href) ? (
+            <a href={href} target="_blank" rel="noreferrer">
+              {children}
+            </a>
+          ) : (
+            <span className="link-off" title="Not a web link; not opened">
+              {children}
+            </span>
+          ),
+        // Pictures are not fetched (a path could reach a network share); the link stays.
+        img: ({ src, alt }) =>
+          typeof src === 'string' && safeHref(src) ? (
+            <a href={src} target="_blank" rel="noreferrer">
+              {alt || src}
+            </a>
+          ) : (
+            <span className="link-off">{alt || 'image'}</span>
+          ),
         pre: ({ children }) => <>{children}</>,
         code: ({ className, children }) => {
           const value = String(children ?? '')

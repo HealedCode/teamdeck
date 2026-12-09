@@ -93,6 +93,26 @@ export class TabHandler {
     return this.runningCards
   }
 
+  /**
+   * A turn is in progress. Set by live streaming, not only by a message the person sends:
+   * a queued message or a turn Claude starts when a background task ends runs too (review 2, 4).
+   */
+  private turnBusy = false
+  get busy(): boolean {
+    return this.turnBusy
+  }
+
+  /** Called by the tab when it sends a message; the status line is already "running". */
+  markBusy(): void {
+    this.turnBusy = true
+  }
+
+  /** The process ended: nothing runs any more, so working cards stop spinning (review 2, 7). */
+  processEnded(): void {
+    this.turnBusy = false
+    for (const id of [...this.runningCards]) this.agent(id, { status: 'stopped' })
+  }
+
   /** Task ids Claude Code runs for this agent card, to stop it. */
   tasksOf(toolUseId: string): string[] {
     return [...this.taskAgent].filter(([, agentId]) => agentId === toolUseId).map(([id]) => id)
@@ -121,6 +141,11 @@ export class TabHandler {
       case 'stream_event': {
         const msg = parseAs(StreamEventMessage, raw, 'stream_event')
         if (!msg || msg.parent_tool_use_id) return
+        // Live output means a turn runs, whoever started it.
+        if (!this.turnBusy) {
+          this.turnBusy = true
+          this.emit({ type: 'status', status: 'running' })
+        }
         const ev = msg.event
         if (ev?.type === 'content_block_start' || ev?.type === 'message_start') this.setDraft('')
         else if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta')
@@ -257,6 +282,7 @@ export class TabHandler {
   private result(raw: unknown): void {
     const msg = parseAs(ResultMessage, raw, 'result')
     if (!msg) return
+    this.turnBusy = false
     this.setDraft('')
     const ok = msg.subtype === 'success' && !msg.is_error
     // A resumed session reports empty results for replayed state; they are not turns.

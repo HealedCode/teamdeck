@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { MarkdownText } from './Markdown'
 import type { PermissionMode, PermissionRequest } from '../../../shared/types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -140,7 +139,7 @@ export function PlanCard({
     <div className="permission plan">
       <div className="ask-title">Plan ready</div>
       <div className="plan-body markdown">
-        <Markdown remarkPlugins={[remarkGfm]}>{plan}</Markdown>
+        <MarkdownText text={plan} />
       </div>
       <input
         className="ask-own"

@@ -103,6 +103,40 @@ afterEach(() => {
 })
 
 describe('TabHandler', () => {
+  it('marks a turn busy from live output once, and idle again at its result', () => {
+    const { events, h } = run([
+      delta('Hel'),
+      delta('lo'),
+      { type: 'result', subtype: 'success', is_error: false, num_turns: 1, duration_ms: 5 }
+    ])
+    expect(
+      (events as TabEvent[])
+        .filter((e) => e.type === 'status')
+        .map((e) => (e as { status: string }).status)
+    ).toEqual(['running', 'idle'])
+    expect(h.busy).toBe(false)
+  })
+
+  it('stops working agent cards when the process ends', () => {
+    const { h } = run([
+      {
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: {
+          model: 'm',
+          content: [{ type: 'tool_use', id: 'toolu_a', name: 'Agent', input: { description: 'x' } }]
+        }
+      }
+    ])
+    expect(h.running.has('toolu_a')).toBe(true)
+    const after: TabEvent[] = []
+    ;(h as unknown as { emit: (e: TabEvent) => void }).emit = (e) => after.push(e)
+    h.processEnded()
+    expect(h.running.size).toBe(0)
+    expect(h.busy).toBe(false)
+    expect(after).toEqual([{ type: 'agent', toolUseId: 'toolu_a', patch: { status: 'stopped' } }])
+  })
+
   it('passes a prompt suggestion on, and ignores an empty one', () => {
     const { events } = run([
       { type: 'prompt_suggestion', suggestion: '  merge #42  ', uuid: 'x', session_id: 's' },
@@ -151,6 +185,10 @@ describe('TabHandler', () => {
           "model": "claude-test",
           "sessionId": "sess-1",
           "type": "session",
+        },
+        {
+          "status": "running",
+          "type": "status",
         },
         {
           "text": "",
@@ -718,6 +756,10 @@ describe('TabHandler', () => {
     expect(onTurnEnd).toHaveBeenCalledTimes(2)
     expect(events).toMatchInlineSnapshot(`
       [
+        {
+          "status": "running",
+          "type": "status",
+        },
         {
           "text": "",
           "type": "draft",

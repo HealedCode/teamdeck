@@ -268,3 +268,8 @@ button.agents-badge {
 .ag-waiting:hover {
   border-color: rgba(214, 160, 61, 0.6);
 }
+.link-off {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}

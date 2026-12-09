@@ -3,6 +3,7 @@ import type { ChatItem } from '../../../shared/types'
 import { toolSummary } from '../util'
 import { MAX_LINES, diffRows, editCounts, edits, relPath } from '../toolText'
 import { Code } from './Markdown'
+import { safeHref } from '../safeUrl'
 import {
   ChevronDown,
   FileIcon,
@@ -168,9 +169,13 @@ function Body({ item }: { item: ToolItem }): React.JSX.Element {
   if (item.name === 'WebFetch' && i?.url)
     return (
       <>
-        <a href={i.url} target="_blank" rel="noreferrer" className="tool-link">
-          {i.url}
-        </a>
+        {safeHref(String(i.url)) ? (
+          <a href={String(i.url)} target="_blank" rel="noreferrer" className="tool-link">
+            {String(i.url)}
+          </a>
+        ) : (
+          <span className="tool-link">{String(i.url)}</span>
+        )}
         {result !== undefined && <pre className="tool-output">{result}</pre>}
       </>
     )

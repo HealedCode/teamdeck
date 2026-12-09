@@ -32,6 +32,7 @@ import {
 import { markFork, setArchived, setPinned } from './chatMeta'
 import { forgetPaths } from './chatStats'
 import { projectSetup } from './projectSetup'
+import { isSafeExternal } from './safeLinks'
 import { findFiles } from './projectFiles'
 import {
   addNote,
@@ -56,6 +57,17 @@ import { checkOnFocus, installUpdate, startUpdater } from './updater'
 // Tests run on a throwaway data folder (TEAMDECK_USER_DATA); dev builds keep their own.
 if (process.env.TEAMDECK_USER_DATA) app.setPath('userData', process.env.TEAMDECK_USER_DATA)
 else if (is.dev) app.setPath('userData', `${app.getPath('userData')}-dev`)
+
+// One copy per data folder (review 2, 5): two would restore the same tabs and write the same
+// chats and settings. A second start brings the first window forward instead.
+const firstInstance = app.requestSingleInstanceLock()
+if (!firstInstance) app.quit()
+app.on('second-instance', () => {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+})
 
 let mainWindow: BrowserWindow | null = null
 /** Zooms the window; set once it exists. */
@@ -238,9 +250,18 @@ function createWindow(): void {
   )
   mainWindow.on('focus', () => checkOnFocus())
 
+  // Links never open inside the app and never open local or network files (review 2, 1–2):
+  // only web and mail links go to the system browser or mail app.
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (isSafeExternal(details.url)) void shell.openExternal(details.url)
     return { action: 'deny' }
+  })
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const own = mainWindow?.webContents.getURL() ?? ''
+    // The app's own page may reload itself (the dev server does); anything else is a link.
+    if (url.split('#')[0] === own.split('#')[0]) return
+    event.preventDefault()
+    if (isSafeExternal(url)) void shell.openExternal(url)
   })
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
@@ -447,6 +468,7 @@ const tabsFile = (): string => join(app.getPath('userData'), 'tabs.json')
 captureMainLogs()
 
 app.whenReady().then(() => {
+  if (!firstInstance) return
   Menu.setApplicationMenu(null)
   // Must match electron-builder's appId: Windows ties notifications to the Start menu shortcut's id.
   electronApp.setAppUserModelId('dev.teamdeck.app')
