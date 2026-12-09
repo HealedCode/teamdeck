@@ -1,9 +1,4 @@
-import {
-  query,
-  listSessions,
-  getSessionMessages,
-  forkSession
-} from '@anthropic-ai/claude-agent-sdk'
+import { query, listSessions, forkSession } from '@anthropic-ai/claude-agent-sdk'
 import type {
   Query,
   SDKUserMessage,
@@ -11,7 +6,7 @@ import type {
   PermissionUpdate,
   HookJSONOutput
 } from '@anthropic-ai/claude-agent-sdk'
-import { contentToItems, mergeItems, uid } from '../shared/items'
+import { uid } from '../shared/items'
 import type {
   ChatItem,
   ChatRef,
@@ -36,6 +31,7 @@ import { log } from './log'
 import { findChatFile } from './chatFiles'
 import { stat } from 'fs/promises'
 import { TabHandler } from './tabHandler'
+import { historyItems } from './searchIndex'
 
 /**
  * In a packaged app the SDK's bundled claude binary sits in app.asar.unpacked, where the
@@ -541,14 +537,8 @@ const HISTORY_TAIL = 300
 export const LOAD_EARLIER_ID = 'load-earlier'
 
 export async function history(sessionId: string, dir: string, all = false): Promise<ChatItem[]> {
-  const messages = await getSessionMessages(sessionId, { dir })
-  let items: ChatItem[] = []
-  for (const m of messages) {
-    if (m.parent_tool_use_id) continue
-    const raw = m.message as any
-    if (m.type !== 'user' && m.type !== 'assistant') continue
-    items = mergeItems(items, contentToItems(m.type, raw?.content, m.uuid))
-  }
+  // Parsed in the search thread: a long transcript never blocks the window.
+  const items = await historyItems(sessionId, dir)
   if (all || items.length <= HISTORY_TAIL) return items
   const hidden = items.length - HISTORY_TAIL
   return [

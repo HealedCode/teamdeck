@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildItems,
   CHAT_REF_TAG,
   contentToItems,
   isInjected,
@@ -336,5 +337,25 @@ describe('mergeItems', () => {
     mergeItems(existing, [{ kind: 'tool', id: 't1', name: '', input: undefined, result: 'r' }])
     expect(existing).toEqual([toolUse])
     expect(existing[0]).not.toHaveProperty('result')
+  })
+})
+
+describe('buildItems', () => {
+  it('gives the same rows as merging message by message', () => {
+    const batches = [
+      contentToItems('user', 'Run the tests'),
+      contentToItems('assistant', [
+        { type: 'text', text: 'Running them.' },
+        { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'npm test' } }
+      ]),
+      contentToItems('user', [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }]),
+      contentToItems('assistant', [{ type: 'text', text: 'All green.' }])
+    ]
+    const stepwise = batches.reduce<ChatItem[]>((acc, b) => mergeItems(acc, b), [])
+    const strip = (items: ChatItem[]): unknown[] =>
+      items.map((i) => ({ ...i, id: i.kind === 'tool' ? i.id : '' }))
+    expect(strip(buildItems(batches))).toEqual(strip(stepwise))
+    const tool = buildItems(batches).find((i) => i.kind === 'tool')
+    expect(tool).toMatchObject({ name: 'Bash', result: 'ok' })
   })
 })

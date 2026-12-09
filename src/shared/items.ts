@@ -150,6 +150,37 @@ export function contentToItems(
 }
 
 /** Append rows, folding a result-only tool row into the tool_use row it answers. */
+/**
+ * A whole transcript's rows in one pass (review 2, 9). Same result as merging message by message
+ * with mergeItems, but a tool result finds its call through a map instead of a scan, and the
+ * list is not copied for every message, so a long chat opens quickly.
+ */
+export function buildItems(batches: ChatItem[][]): ChatItem[] {
+  const out: ChatItem[] = []
+  const toolAt = new Map<string, number>()
+  for (const batch of batches) {
+    for (const item of batch) {
+      if (item.kind === 'tool') {
+        const i = toolAt.get(item.id)
+        if (i !== undefined) {
+          const prev = out[i] as Extract<ChatItem, { kind: 'tool' }>
+          out[i] = {
+            ...prev,
+            name: item.name || prev.name,
+            input: item.input ?? prev.input,
+            result: item.result ?? prev.result,
+            isError: item.isError ?? prev.isError
+          }
+          continue
+        }
+        toolAt.set(item.id, out.length)
+      }
+      out.push(item)
+    }
+  }
+  return out
+}
+
 export function mergeItems(existing: ChatItem[], incoming: ChatItem[]): ChatItem[] {
   const next = existing.slice()
   for (const item of incoming) {

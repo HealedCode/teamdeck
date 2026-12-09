@@ -1,7 +1,9 @@
 import { parentPort, workerData } from 'worker_threads'
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { CHAT_REF_TAG, isInjected } from '../shared/items'
+import { getSessionMessages } from '@anthropic-ai/claude-agent-sdk'
+import { CHAT_REF_TAG, buildItems, contentToItems, isInjected } from '../shared/items'
+import type { ChatItem } from '../shared/types'
 
 /**
  * Full-text search over all chats, in its own thread so reading big transcripts never blocks
@@ -19,7 +21,9 @@ export interface IndexChat {
 export type WorkerRequest =
   | { id: number; type: 'search'; query: string; chats: IndexChat[]; limit: number; around: number }
   | { id: number; type: 'warm'; chats: IndexChat[] }
+  | { id: number; type: 'history'; sessionId: string; dir: string }
 export type WorkerReply = {
+  items?: ChatItem[]
   id: number
   hits?: { sessionId: string; snippet: string }[]
   error?: string
@@ -123,6 +127,17 @@ function prune(chats: IndexChat[]): void {
   }
 }
 
+/** A chat's rows as the window shows them: the main conversation, without subagent turns. */
+async function history(sessionId: string, dir: string): Promise<ChatItem[]> {
+  const messages = await getSessionMessages(sessionId, { dir })
+  const batches: ChatItem[][] = []
+  for (const m of messages) {
+    if (m.parent_tool_use_id || (m.type !== 'user' && m.type !== 'assistant')) continue
+    batches.push(contentToItems(m.type, (m.message as any)?.content, m.uuid))
+  }
+  return buildItems(batches)
+}
+
 function search(
   req: Extract<WorkerRequest, { type: 'search' }>
 ): { sessionId: string; snippet: string }[] {
@@ -147,7 +162,12 @@ function search(
 
 parentPort?.on('message', (req: WorkerRequest) => {
   try {
-    if (req.type === 'warm') {
+    if (req.type === 'history') {
+      void history(req.sessionId, req.dir).then(
+        (items) => parentPort?.postMessage({ id: req.id, items } satisfies WorkerReply),
+        (err) => parentPort?.postMessage({ id: req.id, error: String(err) } satisfies WorkerReply)
+      )
+    } else if (req.type === 'warm') {
       for (const c of req.chats) textOf(c)
       prune(req.chats)
       parentPort?.postMessage({ id: req.id } satisfies WorkerReply)

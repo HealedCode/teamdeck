@@ -4,6 +4,7 @@ import { Worker } from 'worker_threads'
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
 import workerPath from './searchWorker?modulePath'
 import type { IndexChat, WorkerReply, WorkerRequest } from './searchWorker'
+import type { ChatItem } from '../shared/types'
 import { transcriptPath } from './chatStats'
 import { log } from './log'
 
@@ -80,6 +81,13 @@ export async function searchText(
     const s = byId.get(h.sessionId)
     return s ? [{ s, snippet: h.snippet }] : []
   })
+}
+
+/** A chat's rows, read and parsed in the search thread (review 2, 9). */
+export async function historyItems(sessionId: string, dir: string): Promise<ChatItem[]> {
+  const reply = await ask({ type: 'history', sessionId, dir })
+  if (reply.error) throw new Error(reply.error)
+  return reply.items ?? []
 }
 
 /** Reads every chat into the search cache in the background, a while after start. */
