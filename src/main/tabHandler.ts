@@ -8,6 +8,7 @@ import {
   InformationalMessage,
   InitMessage,
   LocalCommandOutputMessage,
+  PromptSuggestionMessage,
   ResultMessage,
   StatusMessage,
   StreamEventMessage,
@@ -135,6 +136,11 @@ export class TabHandler {
       case 'result':
         this.result(raw)
         return
+      case 'prompt_suggestion': {
+        const msg = parseAs(PromptSuggestionMessage, raw, 'prompt_suggestion')
+        if (msg?.suggestion.trim()) this.emit({ type: 'suggestion', text: msg.suggestion.trim() })
+        return
+      }
       default:
         noteUnknownType(base.type)
     }

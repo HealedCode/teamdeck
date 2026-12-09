@@ -29,6 +29,8 @@ interface Props {
   onDraft: (draft: ComposerDraft) => void
   /** The chat is open elsewhere and the person chose a copy: fork, and carry this message over. */
   onCopyInstead: (draft: ComposerDraft) => void
+  /** Predicted next message: the placeholder of an empty field; Tab takes it. */
+  suggestion?: string | null
   /** Opens the Plugins & MCP panel of this chat. */
   onOpenMcp: () => void
   /** Opens the Project setup check of this chat's project. */
@@ -54,6 +56,7 @@ export function Composer({
   onDraft,
   onCopyInstead,
   onOpenMcp,
+  suggestion,
   onOpenSetup
 }: Props): React.JSX.Element {
   const [text, setText] = useState(draft.text)
@@ -279,6 +282,13 @@ export function Composer({
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
+    // Tab in an empty field takes the suggested next message, as in Claude Code.
+    if (e.key === 'Tab' && !e.shiftKey && !text && suggestion && !running) {
+      e.preventDefault()
+      setText(suggestion)
+      focusAt(suggestion.length)
+      return
+    }
     if (cmdMatches.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
@@ -437,7 +447,9 @@ export function Composer({
                 ? 'Claude is working…'
                 : stopped
                   ? 'Your next message starts the chat again'
-                  : 'Message Claude'
+                  : suggestion
+                    ? `${suggestion}   ⇥ Tab`
+                    : 'Message Claude'
           }
           disabled={disabled}
           onChange={onChange}

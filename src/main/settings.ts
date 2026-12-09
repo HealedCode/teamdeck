@@ -29,6 +29,7 @@ const DEFAULTS: MainSettings = {
   idleSleepMinutes: 30,
   chatTools: 'on',
   updateChannel: 'stable',
+  promptSuggestions: true,
   connection: 'teamclaude',
   proxyUrl: '',
   onboarded: false,

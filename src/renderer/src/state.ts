@@ -33,6 +33,8 @@ export interface TabState {
   runningSince: number | null
   /** What Claude does now (the last tool it started), for the status line. */
   activity: string | null
+  /** Predicted next message for the empty composer; cleared when a turn starts. */
+  suggestion: string | null
   /** How full the context is after the last turn. */
   context: { percentage: number; used: number; max: number } | null
 }
@@ -101,7 +103,8 @@ function applyEvent(tab: TabState, event: TabEvent): TabState {
         status: event.status,
         draft: running ? tab.draft : '',
         runningSince: running ? (tab.runningSince ?? Date.now()) : null,
-        activity: running ? tab.activity : null
+        activity: running ? tab.activity : null,
+        suggestion: running ? null : (tab.suggestion ?? null)
       }
     }
     case 'session':
@@ -115,6 +118,8 @@ function applyEvent(tab: TabState, event: TabEvent): TabState {
       return { ...tab, context: { percentage: event.percentage, used: event.used, max: event.max } }
     case 'activity':
       return { ...tab, activity: event.text }
+    case 'suggestion':
+      return { ...tab, suggestion: event.text }
     case 'agent':
       return {
         ...tab,

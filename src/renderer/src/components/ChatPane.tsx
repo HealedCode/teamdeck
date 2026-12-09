@@ -64,6 +64,7 @@ export function ChatPane({
           key={active.id}
           tabId={active.id}
           cwd={active.cwd}
+          suggestion={active.suggestion}
           sessionId={active.sessionId}
           commands={catalog?.commands ?? []}
           running={active.status === 'running'}

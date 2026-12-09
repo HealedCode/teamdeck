@@ -103,6 +103,14 @@ afterEach(() => {
 })
 
 describe('TabHandler', () => {
+  it('passes a prompt suggestion on, and ignores an empty one', () => {
+    const { events } = run([
+      { type: 'prompt_suggestion', suggestion: '  merge #42  ', uuid: 'x', session_id: 's' },
+      { type: 'prompt_suggestion', suggestion: '   ', uuid: 'y', session_id: 's' }
+    ])
+    expect(events).toEqual([{ type: 'suggestion', text: 'merge #42' }])
+  })
+
   it('an ordinary turn: session, streamed draft, text, a tool call and the result', () => {
     const { events, h, onInit, onTurnEnd } = run([
       {

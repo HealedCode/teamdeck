@@ -258,6 +258,8 @@ export interface MainSettings {
   chatTools: 'on' | 'ask' | 'off'
   /** stable: tested releases only; beta: also the weekly Claude Code updates (O4). */
   updateChannel: 'stable' | 'beta'
+  /** After each answer, suggest the next message in the empty composer, as Claude Code does. */
+  promptSuggestions: boolean
   /** How Claude Code reaches Claude (O1). */
   connection: 'teamclaude' | 'login' | 'apikey'
   /** teamclaude address; empty = http://127.0.0.1:3456 (O3). */
@@ -310,6 +312,8 @@ export type TabEvent =
   | { type: 'context'; percentage: number; used: number; max: number }
   /** What Claude does right now, for the status line while it works; null when it only thinks. */
   | { type: 'activity'; text: string | null }
+  /** A predicted next message, shown greyed in the empty composer; Tab takes it. */
+  | { type: 'suggestion'; text: string }
 
 export type TabStatus = 'idle' | 'running' | 'error' | 'closed'
 

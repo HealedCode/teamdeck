@@ -140,6 +140,7 @@ export function useTabs({
             composer: choices?.draft ?? EMPTY_DRAFT,
             runningSince: null,
             activity: null,
+            suggestion: null,
             context: null
           }
         })

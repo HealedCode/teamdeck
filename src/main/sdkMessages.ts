@@ -96,6 +96,12 @@ export const UserMessage = z.looseObject({
   message: z.looseObject({ content: z.unknown().optional() }).nullish()
 })
 
+/** The next message Claude Code predicts after a turn. */
+export const PromptSuggestionMessage = z.looseObject({
+  type: z.literal('prompt_suggestion'),
+  suggestion: z.string()
+})
+
 /** Kept loose on purpose: a result that is turned away would leave the tab "running". */
 export const ResultMessage = z.looseObject({
   type: z.literal('result'),

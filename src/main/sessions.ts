@@ -116,12 +116,15 @@ class Tab {
           ...connectionEnv(),
           ...(getSettings().agentModel
             ? { CLAUDE_CODE_SUBAGENT_MODEL: getSettings().agentModel }
-            : {})
+            : {}),
+          // Keeps next-message suggestions on near a usage limit too (and off when turned off).
+          CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: getSettings().promptSuggestions ? 'true' : 'false'
         },
         pathToClaudeCodeExecutable: claudeExecutable(),
         settingSources: ['user', 'project', 'local'],
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         includePartialMessages: true,
+        promptSuggestions: getSettings().promptSuggestions,
         permissionMode: this.handler.mode,
         model: modelOption(this.model),
         effort: this.effort || undefined,

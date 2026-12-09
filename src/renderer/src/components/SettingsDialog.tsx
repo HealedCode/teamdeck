@@ -106,6 +106,16 @@ export function SettingsDialog({
           new chats.
         </div>
 
+        <div className="setting">
+          <span>Suggest the next message after each answer (Tab takes it)</span>
+          <Toggle
+            label="Suggest the next message"
+            checked={settings?.promptSuggestions ?? true}
+            disabled={!settings}
+            onChange={(on) => onChange({ promptSuggestions: on })}
+          />
+        </div>
+
         <div className="dialog-section">Agents</div>
         <div className="setting">
           <span>Model for agents</span>

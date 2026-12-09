@@ -20,6 +20,7 @@ function makeTab(id: string, extra: Partial<TabState> = {}): TabState {
     composer: { text: '', images: [], refs: [] },
     runningSince: null,
     activity: null,
+    suggestion: null,
     context: null,
     ...extra
   }
