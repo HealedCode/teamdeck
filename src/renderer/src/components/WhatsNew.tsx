@@ -5,7 +5,8 @@ import { MarkdownText } from './Markdown'
 export function WhatsNew(): React.JSX.Element | null {
   const [info, setInfo] = useState<{ version: string; notes: string } | null>(null)
 
-  useEffect(() => window.api.onWhatsNew(setInfo), [])
+  // Only notes with something to read; an update with internal changes only shows nothing.
+  useEffect(() => window.api.onWhatsNew((i) => i.notes.trim() && setInfo(i)), [])
 
   useEffect(() => {
     if (!info) return

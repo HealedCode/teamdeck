@@ -42,13 +42,21 @@ jobs:
       - run: npm run build
 
       # The app shows these notes once after it updates ("What's new").
-      - name: Release notes from commit messages
+      # The app shows these notes once after it updates ("What's new"), so they are for people,
+      # not developers: release-notes/<version>.md when it exists (short plain bullets), otherwise
+      # only the feat/fix subject lines since the previous tag.
+      - name: Release notes
         shell: bash
         run: |
-          prev=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
-          range=${prev:+$prev..}$TAG
-          git log "$range" --no-merges --format='%B%x1e' | awk 'BEGIN{RS="\x1e"} {print}' \
-            | grep -v -E '^(Co-Authored-By|release:|$)' > notes.md || true
+          if [ -s "release-notes/${TAG#v}.md" ]; then
+            cp "release-notes/${TAG#v}.md" notes.md
+          else
+            prev=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+            range=${prev:+$prev..}$TAG
+            git log "$range" --no-merges --format='%s' \
+              | grep -E '^(feat|fix)(\(|:)' \
+              | sed -E 's/^(feat|fix)(\([^)]*\))?: //; s/^/- /' > notes.md || true
+          fi
           cat notes.md
 
       # electron-builder uploads several files in parallel and each upload creates the
