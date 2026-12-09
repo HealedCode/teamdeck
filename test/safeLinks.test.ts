@@ -7,7 +7,7 @@ const unsafe = [
   'file:///C:/Windows/System32/calc.exe',
   'file://server/share/x.exe',
   '//server/share/run.lnk',
-  String.raw`\servershareun.exe`,
+  String.raw`\\server\share\run.exe`,
   'C:/Windows/System32/calc.exe',
   '/C:/Users/me/a.bat',
   'javascript:alert(1)',
