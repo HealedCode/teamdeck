@@ -260,6 +260,8 @@ export interface MainSettings {
   updateChannel: 'stable' | 'beta'
   /** After each answer, suggest the next message in the empty composer, as Claude Code does. */
   promptSuggestions: boolean
+  /** Folders whose own Claude Code settings (hooks, env, MCP) the person allowed (review 2, 11). */
+  trustedFolders: string[]
   /** How Claude Code reaches Claude (O1). */
   connection: 'teamclaude' | 'login' | 'apikey'
   /** teamclaude address; empty = http://127.0.0.1:3456 (O3). */
@@ -381,6 +383,9 @@ export interface DeckApi {
   installUpdate(): Promise<void>
   proxyStatus(): Promise<ProxyStatus>
   checkConnection(): Promise<ConnectionCheck>
+  /** Whether to ask before Claude Code runs in this folder, and what its settings would do. */
+  folderTrust(dir: string): Promise<{ ask: boolean; details: string[] }>
+  trustFolder(dir: string): Promise<void>
   /** Version, system, connection and the log's tail, without chat text, for asking for help (O5). */
   diagnostics(): Promise<string>
   /** Release notes to show once after an update (O9). */

@@ -30,6 +30,7 @@ const DEFAULTS: MainSettings = {
   chatTools: 'on',
   updateChannel: 'stable',
   promptSuggestions: true,
+  trustedFolders: [],
   connection: 'teamclaude',
   proxyUrl: '',
   onboarded: false,

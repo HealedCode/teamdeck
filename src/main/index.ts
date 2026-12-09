@@ -33,6 +33,7 @@ import { markFork, setArchived, setPinned } from './chatMeta'
 import { forgetPaths } from './chatStats'
 import { projectSetup } from './projectSetup'
 import { isSafeExternal } from './safeLinks'
+import { folderTrust, trustFolder } from './folderTrust'
 import { findFiles } from './projectFiles'
 import {
   addNote,
@@ -284,6 +285,8 @@ function registerIpc(): void {
   ipcMain.handle('proxy:status', () => getProxyStatus())
   ipcMain.handle('proxy:dashboard', () => shell.openExternal(dashboardUrl()))
   ipcMain.handle('connection:check', () => checkConnection())
+  ipcMain.handle('folder:trust-state', (_e, dir: string) => folderTrust(String(dir)))
+  ipcMain.handle('folder:trust', (_e, dir: string) => trustFolder(String(dir)))
   // O5: one text a friend can send: no chat text, no account names.
   ipcMain.handle('app:diagnostics', async () => {
     const s = getSettings()
@@ -344,6 +347,10 @@ function registerIpc(): void {
       const check = await checkConnection()
       if (!check.ok)
         throw new Error(`${check.text}${check.command ? ` Run: ${check.command}` : ''}`)
+      // A folder with its own commands or environment runs only once the person allowed it.
+      const cwd = sessions.cwdOf(tabId)
+      if (cwd && (await folderTrust(cwd)).ask)
+        throw new Error('This folder has its own Claude Code settings. Allow them first.')
       return sessions.send(tabId, text, images, refs ?? [], delivery)
     }
   )

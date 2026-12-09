@@ -30,7 +30,17 @@ function gitFiles(dir: string): Promise<string[] | null> {
   return new Promise((resolve) => {
     execFile(
       'git',
-      ['-C', dir, 'ls-files', '--cached', '--others', '--exclude-standard'],
+      // No fsmonitor: in an untrusted repository it could run a command of its config.
+      [
+        '-c',
+        'core.fsmonitor=false',
+        '-C',
+        dir,
+        'ls-files',
+        '--cached',
+        '--others',
+        '--exclude-standard'
+      ],
       { maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: 10_000 },
       (err, stdout) => resolve(err ? null : stdout.split('\n').filter(Boolean).slice(0, MAX_FILES))
     )

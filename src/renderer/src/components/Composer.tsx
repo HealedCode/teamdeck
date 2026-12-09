@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/types'
 import { imageSrc, toAttachment } from '../util'
 import { ChatPicker } from './ChatPicker'
+import { confirmAsk } from '../dialogs'
 import { PlusMenu } from './PlusMenu'
 import { QueueIcon, SendIcon, StopIcon } from './Icons'
 
@@ -190,7 +191,24 @@ export function Composer({
 
   const empty = !text.trim() && images.length === 0 && refs.length === 0
 
+  /** True when Claude Code may run here; asks once for a folder with its own settings. */
+  const folderAllowed = async (): Promise<boolean> => {
+    const trust = await window.api.folderTrust(cwd)
+    if (!trust.ask) return true
+    const yes = await confirmAsk(
+      'Allow this folder’s Claude Code settings?',
+      `It comes with: ${trust.details.join('; ')}. They run on this computer with your rights. Allow only folders you trust.`,
+      'Allow and send'
+    )
+    if (yes) await window.api.trustFolder(cwd)
+    return yes
+  }
+
   const sendNow = (delivery?: Delivery): void => {
+    void folderAllowed().then((ok) => ok && sendChecked(delivery))
+  }
+
+  const sendChecked = (delivery?: Delivery): void => {
     // While Claude works the message goes in at once ("next": read mid-turn) or after the turn ("later").
     const when = running ? (delivery ?? 'next') : undefined
     const sent = { text, images, refs }

@@ -11,6 +11,8 @@ const api: DeckApi = {
   },
   proxyStatus: () => ipcRenderer.invoke('proxy:status'),
   checkConnection: () => ipcRenderer.invoke('connection:check'),
+  folderTrust: (dir) => ipcRenderer.invoke('folder:trust-state', dir),
+  trustFolder: (dir) => ipcRenderer.invoke('folder:trust', dir),
   diagnostics: () => ipcRenderer.invoke('app:diagnostics'),
   onWhatsNew: (listener) => {
     const handler = (
