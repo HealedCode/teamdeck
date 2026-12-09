@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs'
+import { copyFileSync, existsSync, readFileSync } from 'fs'
 import { rename, writeFile } from 'fs/promises'
 
 /**
@@ -29,4 +29,31 @@ export function readJson<T>(path: string): T | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Like readJson, for a file the app will write back: a moment's lock (an antivirus scan, a
+ * sync tool) is waited out, and a file that still cannot be read is copied aside before the
+ * app starts over with defaults, so nothing is silently lost (review 2, 14).
+ */
+export function readOwnJson<T>(path: string): T | null {
+  if (!existsSync(path)) return null
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return JSON.parse(readFileSync(path, 'utf8')) as T
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES') break
+      const until = Date.now() + 100
+      while (Date.now() < until) {
+        // A short wait in a start-up path; only when the file is locked.
+      }
+    }
+  }
+  try {
+    copyFileSync(path, `${path}.unreadable-${Date.now()}`)
+  } catch {
+    // Nothing more to keep.
+  }
+  return null
 }

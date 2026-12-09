@@ -108,7 +108,15 @@ export async function trash(
       result.kept.push({ sessionId: id, reason: 'not found on disk' })
       continue
     }
-    if (Date.now() - (await stat(file)).mtimeMs < RECENT_MS) {
+    const mtime = await stat(file).then(
+      (s) => s.mtimeMs,
+      () => null
+    )
+    if (mtime === null) {
+      result.kept.push({ sessionId: id, reason: 'could not be read' })
+      continue
+    }
+    if (Date.now() - mtime < RECENT_MS) {
       result.kept.push({ sessionId: id, reason: 'changed less than 10 minutes ago' })
       continue
     }

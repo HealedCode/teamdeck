@@ -1,6 +1,7 @@
 import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification } from 'electron'
 import { basename, join } from 'path'
 import { statSync } from 'fs'
+import { homedir } from 'os'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type {
@@ -297,7 +298,13 @@ function registerIpc(): void {
       `Connection: ${s.connection} — ${check.ok ? 'ok' : 'not ready'}: ${check.text}`,
       '',
       'Last log lines:',
-      tailLog(200).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>')
+      tailLog(200)
+        .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>')
+        // Paths without the user's folder name.
+        .split(homedir())
+        .join('~')
+        .split(homedir().replace(/\\/g, '/'))
+        .join('~')
     ].join('\n')
   })
   ipcMain.handle('connection:has-key', () => hasApiKey())

@@ -1,6 +1,6 @@
 import { shell } from 'electron'
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { mkdir, rename, writeFile } from 'fs/promises'
+import { mkdir, readFile, realpath, rename, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 import type { MemoryNote, MemoryPlace } from '../shared/types'
 import { listProjects } from './projects'
@@ -35,10 +35,24 @@ const mtime = (path: string): number => {
   }
 }
 
+/**
+ * Saves a text file safely: through a link to the file it points to (a CLAUDE.md may link to
+ * AGENTS.md), with the line endings the file already had, via a temporary file and a rename
+ * (review 2, 12).
+ */
 async function writeText(path: string, text: string): Promise<void> {
-  const temp = `${path}.${process.pid}.tmp`
-  await writeFile(temp, text)
-  await rename(temp, path)
+  let real = path
+  let crlf = false
+  try {
+    real = await realpath(path)
+    crlf = (await readFile(real, 'utf8')).includes('\r\n')
+  } catch {
+    // A new file: written as it is.
+  }
+  const body = crlf ? text.replace(/\r?\n/g, '\r\n') : text
+  const temp = `${real}.${process.pid}.tmp`
+  await writeFile(temp, body)
+  await rename(temp, real)
 }
 
 /** The global CLAUDE.md, and every project that has notes or a CLAUDE.md. */

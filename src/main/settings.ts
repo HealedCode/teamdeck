@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { join } from 'path'
 import type { MainSettings, PermissionMode } from '../shared/types'
-import { readJson, writeJson } from './fileStore'
+import { readOwnJson, writeJson } from './fileStore'
 
 /**
  * All app settings in one file, userData/settings.json, with a format version. The renderer
@@ -48,7 +48,7 @@ let cache: MainSettings | null = null
 
 export function getSettings(): MainSettings {
   if (!cache) {
-    const saved = readJson<Partial<MainSettings>>(file()) ?? {}
+    const saved = readOwnJson<Partial<MainSettings>>(file()) ?? {}
     cache = { ...DEFAULTS, ...saved, version: 1 }
     // Someone who already used the app does not need the first-run guide (O2).
     if (Object.keys(saved).length && saved.onboarded === undefined) cache.onboarded = true

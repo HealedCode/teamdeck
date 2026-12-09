@@ -29,15 +29,21 @@ function NoteCard({
   const [saved, setSaved] = useState(false)
   const dirty = text !== note.text
 
-  const save = async (): Promise<void> => {
+  const [conflict, setConflict] = useState(false)
+
+  /** Saves the note; "over" writes it even though Claude changed the file meanwhile. */
+  const save = async (over = false): Promise<void> => {
     setError(null)
     try {
-      setOpenedAt(await window.api.memorySave(placeKey, note.file, text, openedAt))
+      setOpenedAt(await window.api.memorySave(placeKey, note.file, text, over ? 0 : openedAt))
+      setConflict(false)
       setSaved(true)
       setTimeout(() => setSaved(false), 1500)
       onChanged()
     } catch (err) {
-      setError(ipcErrorText(err))
+      const message = ipcErrorText(err)
+      setError(message)
+      setConflict(/changed this note meanwhile/.test(message))
     }
   }
 
@@ -82,6 +88,15 @@ function NoteCard({
             <button className="btn" disabled={!dirty} onClick={() => setText(note.text)}>
               Undo changes
             </button>
+            {conflict && (
+              <button
+                className="btn"
+                title="Replace Claude's newer version with yours"
+                onClick={() => void save(true)}
+              >
+                Save mine anyway
+              </button>
+            )}
             <button className="btn primary" disabled={!dirty} onClick={() => void save()}>
               {saved ? 'Saved' : 'Save'}
             </button>

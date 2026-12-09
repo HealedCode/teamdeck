@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { join } from 'path'
-import { readJson, writeJson } from './fileStore'
+import { readOwnJson, writeJson } from './fileStore'
 
 /**
  * TeamDeck's own marks on chats: pinned, archived, and which chats are forks. Kept apart from
@@ -21,7 +21,7 @@ let cache: ChatMeta | null = null
 
 export function getMeta(): ChatMeta {
   if (!cache) {
-    const saved = readJson<Partial<ChatMeta>>(file()) ?? {}
+    const saved = readOwnJson<Partial<ChatMeta>>(file()) ?? {}
     cache = { pinned: saved.pinned ?? {}, archived: saved.archived ?? {}, forks: saved.forks ?? {} }
   }
   return cache

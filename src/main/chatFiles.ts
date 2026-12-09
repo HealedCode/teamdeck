@@ -1,6 +1,6 @@
 import { deleteSession, renameSession } from '@anthropic-ai/claude-agent-sdk'
 import { existsSync } from 'fs'
-import { mkdir, readFile, readdir, rename, rm, writeFile, cp } from 'fs/promises'
+import { mkdir, readFile, readdir, rename, rm, writeFile, cp, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { join, resolve, sep } from 'path'
 
@@ -48,6 +48,9 @@ export async function moveChat(sessionId: string, fromDir: string, toDir: string
   if (!existsSync(toDir)) throw new Error(`Folder not found: ${toDir}`)
   const source = await findChatFile(sessionId)
   if (!source) throw new Error('This chat was not found on disk.')
+  // Written to a moment ago, probably from a terminal: moving it now would split its history.
+  if (Date.now() - (await stat(source)).mtimeMs < 60_000)
+    throw new Error('This chat changed less than a minute ago. Close it elsewhere and try again.')
 
   const from = resolve(fromDir)
   const to = resolve(toDir)
@@ -78,14 +81,25 @@ export async function moveChat(sessionId: string, fromDir: string, toDir: string
   await mkdir(targetDir, { recursive: true })
   const target = join(targetDir, `${sessionId}.jsonl`)
   if (existsSync(target)) throw new Error('A chat with this id already exists in that project.')
-  await writeFile(target, lines.join('\n'))
-
+  // The new transcript appears under its real name only when fully written (review 2, 13).
+  const temp = `${target}.${process.pid}.tmp`
+  await writeFile(temp, lines.join('\n'))
   const extras = source.replace(/\.jsonl$/, '')
-  if (existsSync(extras)) {
-    await rename(extras, join(targetDir, sessionId)).catch(async () => {
-      await cp(extras, join(targetDir, sessionId), { recursive: true })
-      await rm(extras, { recursive: true, force: true })
-    })
+  const movedExtras = join(targetDir, sessionId)
+  try {
+    if (existsSync(extras)) {
+      await rename(extras, movedExtras).catch(async () => {
+        await cp(extras, movedExtras, { recursive: true })
+        await rm(extras, { recursive: true, force: true })
+      })
+    }
+    await rename(temp, target)
+  } catch (err) {
+    // Put back what moved, so the chat stays whole in its old folder.
+    await rm(temp, { force: true })
+    if (!existsSync(extras) && existsSync(movedExtras))
+      await rename(movedExtras, extras).catch(() => {})
+    throw err
   }
   await rm(source)
 }

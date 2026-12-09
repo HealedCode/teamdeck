@@ -355,9 +355,11 @@ class Tab {
 
   private async agentGate(toolUseId: string | undefined): Promise<HookJSONOutput> {
     const { askBeforeAgents, agentLimit } = getSettings()
-    const others = [...this.handler.running].filter(
-      (id) => id !== toolUseId && !id.startsWith('task:')
-    ).length
+    // Agents that started before this one (cards keep their start order), so of several
+    // started in one message the first ones run and only those over the limit ask.
+    const agents = [...this.handler.running].filter((id) => !id.startsWith('task:'))
+    const at = toolUseId ? agents.indexOf(toolUseId) : -1
+    const others = at >= 0 ? at : agents.length
     const reason = askBeforeAgents
       ? 'TeamDeck asks before each subagent (Settings).'
       : agentLimit > 0 && others >= agentLimit
