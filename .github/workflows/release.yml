@@ -39,6 +39,9 @@ jobs:
 
       - run: npm ci
 
+      # A release never goes out with failing tests (review 2).
+      - run: npm test
+
       - run: npm run build
 
       # The app shows these notes once after it updates ("What's new").
