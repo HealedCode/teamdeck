@@ -20,11 +20,9 @@
   max-width: 560px;
 }
 .welcome-mark {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: linear-gradient(140deg, #e8906f, var(--accent) 55%, #b9583a);
-  box-shadow: 0 8px 28px rgba(217, 119, 87, 0.35);
+  width: 64px;
+  height: 64px;
+  filter: drop-shadow(0 8px 24px rgba(217, 119, 87, 0.3));
 }
 .welcome-hero h1 {
   margin: 4px 0 0;

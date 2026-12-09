@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ChatListing, ProjectInfo, ProxyStatus } from '../../../shared/types'
 import { relativeTime } from '../util'
+import appIcon from '../assets/icon.png'
 
 interface Props {
   proxy: ProxyStatus | null
@@ -61,7 +62,7 @@ export function Welcome({ proxy, onOpenChat, onNewChat, viaPool }: Props): React
   return (
     <div className="welcome">
       <div className="welcome-hero">
-        <span className="welcome-mark" />
+        <img className="welcome-mark" src={appIcon} alt="" />
         <h1>TeamDeck</h1>
         <p>
           Claude Code in a window: every chat from this computer in one place, running on your
