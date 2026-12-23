@@ -70,8 +70,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # bash, not PowerShell: PowerShell splits an argument like --config.a.b=c at the first dot,
+      # which broke the beta builds.
       - name: Build installer and publish release
-        run: npx electron-builder --win --publish always ${{ inputs.prerelease && '-c.publish.releaseType=prerelease' || '' }}
+        shell: bash
+        run: npx electron-builder --win --publish always ${{ inputs.prerelease && '--config.publish.releaseType=prerelease' || '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -96,6 +99,7 @@ jobs:
       - run: npx electron-vite build
 
       - name: Build the app and upload it to the release
-        run: npx electron-builder --mac --publish always ${{ inputs.prerelease && '-c.publish.releaseType=prerelease' || '' }}
+        shell: bash
+        run: npx electron-builder --mac --publish always ${{ inputs.prerelease && '--config.publish.releaseType=prerelease' || '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
